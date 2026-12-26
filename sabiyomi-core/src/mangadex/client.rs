@@ -1,7 +1,6 @@
-use crate::error::Result;
 use reqwest::Client;
 
-use crate::mangadex::responses::ChapterResponse;
+use crate::{error::Result, mangadex::responses::ChapterResponse};
 
 pub struct Core {
     pub client: Client,
@@ -18,7 +17,7 @@ impl Core {
         })
     }
 
-    pub async fn fetch_chapter(&self, chapter_id: String) -> Result<ChapterResponse> {
+    pub async fn fetch_chapter(&self, chapter_id: &str) -> Result<ChapterResponse> {
         Ok(self
             .client
             .get(format!("{}/at-home/server/{}", self.base_url, chapter_id).as_str())

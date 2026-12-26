@@ -1,5 +1,9 @@
-use crate::error::{CoreError, Result};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+use crate::{
+    error::{CoreError, Result},
+    mangadex::client::Core,
+};
 
 pub fn page_filename(pos: usize, original: &str) -> Option<String> {
     let ext = Path::new(original).extension()?.to_str()?;
@@ -9,12 +13,44 @@ pub fn page_filename(pos: usize, original: &str) -> Option<String> {
 
 pub async fn save_page(bytes: &[u8], path: &Path) -> Result<()> {
     let Some(parent) = path.parent() else {
-        return Err(CoreError::InvalidParent);
+        return Err(CoreError::InvalidParent(path.to_path_buf()));
     };
 
     tokio::fs::create_dir_all(parent).await?;
 
     Ok(tokio::fs::write(path, bytes).await?)
+}
+
+pub async fn download_chapter(
+    core: &Core,
+    chapter_id: String,
+    download_folder: PathBuf,
+) -> Result<Vec<PathBuf>> {
+    let response = core.fetch_chapter(&chapter_id).await?;
+
+    let base_url = format!("{}/data/{}", response.base_url, response.chapter.hash);
+
+    let chapter_folder = download_folder.join(&chapter_id);
+
+    let mut pages: Vec<PathBuf> = Vec::new();
+
+    for (pos, filename) in response.chapter.data.iter().enumerate() {
+        let url = format!("{}/{}", base_url, filename);
+
+        let Some(filename) = page_filename(pos, filename) else {
+            return Err(CoreError::InvalidPage(filename.to_string()));
+        };
+
+        let page = core.fetch_page(&url).await?;
+
+        let path = chapter_folder.join(&filename);
+
+        save_page(&page, &path).await?;
+
+        pages.insert(pos, path);
+    }
+
+    Ok(pages)
 }
 
 // Only compile this module when running `cargo test`,

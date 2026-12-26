@@ -1,13 +1,18 @@
+use std::path::PathBuf;
+
 use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum CoreError {
-    #[error("")]
-    InvalidParent,
-    #[error("")]
-    InvalidPage,
+    #[error("can't save to \"{}\": the path has no parent folder", .0.display())]
+    InvalidParent(PathBuf),
+
+    #[error("page filename has no usable extension: \"{0}\"")]
+    InvalidPage(String),
+
     #[error(transparent)]
     Reqwest(#[from] reqwest::Error),
+
     #[error(transparent)]
     Io(#[from] std::io::Error),
 }
