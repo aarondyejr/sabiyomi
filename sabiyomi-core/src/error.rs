@@ -10,6 +10,16 @@ pub enum CoreError {
     #[error("page filename has no usable extension: \"{0}\"")]
     InvalidPage(String),
 
+    #[error("MangaDex is rate limiting us, try again in a bit")]
+    RateLimited,
+
+    #[error("page {page} failed after {attempts} tries: {source}")]
+    PageFailed {
+        page: usize,
+        attempts: u32,
+        source: reqwest::Error,
+    },
+
     #[error(transparent)]
     Reqwest(#[from] reqwest::Error),
 

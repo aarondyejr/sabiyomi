@@ -1,19 +1,30 @@
-use reqwest::Client;
+use std::time::Duration;
 
-use crate::{error::Result, mangadex::responses::ChapterResponse};
+use reqwest::Client;
+use url::Url;
+
+use crate::{
+    error::Result,
+    mangadex::responses::{ChapterResponse, ReportPayload},
+};
 
 pub struct Core {
     pub client: Client,
     pub base_url: String,
+    pub report_url: String,
 }
 
 impl Core {
     pub fn new() -> Result<Self> {
-        let client = Client::builder().user_agent("sabiyomi/0.1.0").build()?;
+        let client = Client::builder()
+            .timeout(Duration::from_secs(30))
+            .user_agent("sabiyomi/0.1.0")
+            .build()?;
 
         Ok(Self {
             client,
             base_url: String::from("https://api.mangadex.org"),
+            report_url: String::from("https://api.mangadex.network"),
         })
     }
 
@@ -38,5 +49,44 @@ impl Core {
             .bytes()
             .await?
             .to_vec())
+    }
+
+    pub async fn report_server(&self, report: ReportPayload) -> Result<()> {
+        if is_mangadex(&report.url) {
+            return Ok(());
+        }
+
+        self.client
+            .post(format!("{}/report", self.report_url))
+            .json(&report)
+            .send()
+            .await?
+            .error_for_status()?;
+
+        Ok(())
+    }
+}
+
+fn is_mangadex(url: &str) -> bool {
+    Url::parse(url).is_ok_and(|url| {
+        url.host_str()
+            .is_some_and(|host| host == "mangadex.org" || host.ends_with(".mangadex.org"))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn matches_mangadex_and_its_subdomains() {
+        assert!(is_mangadex("https://mangadex.org/"));
+        assert!(is_mangadex("https://uploads.mangadex.org/data/x.png"));
+    }
+
+    #[test]
+    fn rejects_other_hosts() {
+        assert!(!is_mangadex("https://abc.mangadex.network/data/x.png"));
+        assert!(!is_mangadex("https://notmangadex.org/x.png"));
     }
 }

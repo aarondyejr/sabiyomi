@@ -11,8 +11,8 @@ async fn main() -> Result<()> {
 
     let result = download_chapter(
         &core,
-        "a54c491c-8e4c-4e97-8873-5b79e59da210".to_string(),
-        PathBuf::from("downloads"),
+        "a54c491c-8e4c-4e97-8873-5b79e59da210",
+        PathBuf::from("downloads").as_path(),
     )
     .await?;
 

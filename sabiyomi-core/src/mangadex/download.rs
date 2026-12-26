@@ -1,9 +1,13 @@
 use std::path::{Path, PathBuf};
 
+use reqwest::StatusCode;
+
 use crate::{
     error::{CoreError, Result},
-    mangadex::client::Core,
+    mangadex::{client::Core, responses::ReportPayload},
 };
+
+const RETRIES: u32 = 3;
 
 pub fn page_filename(pos: usize, original: &str) -> Option<String> {
     let ext = Path::new(original).extension()?.to_str()?;
@@ -23,34 +27,92 @@ pub async fn save_page(bytes: &[u8], path: &Path) -> Result<()> {
 
 pub async fn download_chapter(
     core: &Core,
-    chapter_id: String,
-    download_folder: PathBuf,
+    chapter_id: &str,
+    download_folder: &Path,
 ) -> Result<Vec<PathBuf>> {
-    let response = core.fetch_chapter(&chapter_id).await?;
+    let response = core.fetch_chapter(chapter_id).await?;
 
-    let base_url = format!("{}/data/{}", response.base_url, response.chapter.hash);
-
-    let chapter_folder = download_folder.join(&chapter_id);
+    let chapter_folder = download_folder.join(chapter_id);
 
     let mut pages: Vec<PathBuf> = Vec::new();
 
-    for (pos, filename) in response.chapter.data.iter().enumerate() {
-        let url = format!("{}/{}", base_url, filename);
+    let mut current_server = response.base_url;
 
-        let Some(filename) = page_filename(pos, filename) else {
+    for (pos, filename) in response.chapter.data.iter().enumerate() {
+        let Some(local_name) = page_filename(pos, filename) else {
             return Err(CoreError::InvalidPage(filename.to_string()));
         };
 
-        let page = core.fetch_page(&url).await?;
+        let page = fetch_page_with_retry(
+            core,
+            &mut current_server,
+            &response.chapter.hash,
+            filename,
+            chapter_id,
+            pos + 1,
+        )
+        .await?;
 
-        let path = chapter_folder.join(&filename);
+        let path = chapter_folder.join(&local_name);
 
         save_page(&page, &path).await?;
 
-        pages.insert(pos, path);
+        pages.push(path);
     }
 
     Ok(pages)
+}
+
+pub async fn fetch_page_with_retry(
+    core: &Core,
+    current_server: &mut String,
+    hash: &str,
+    filename: &str,
+    chapter_id: &str,
+    page: usize,
+) -> Result<Vec<u8>> {
+    let mut tries = 1;
+    loop {
+        let url = format!("{}/data/{}/{}", current_server, hash, filename);
+
+        let timer = std::time::Instant::now();
+
+        match core.fetch_page(&url).await {
+            Ok(bytes) => return Ok(bytes),
+            Err(CoreError::Reqwest(e)) => {
+                let status = e.status();
+
+                if status == Some(StatusCode::TOO_MANY_REQUESTS) {
+                    return Err(CoreError::RateLimited);
+                }
+
+                if status != Some(StatusCode::FORBIDDEN) {
+                    let payload = ReportPayload {
+                        url,
+                        success: false,
+                        cached: false,
+                        bytes: 0,
+                        duration: timer.elapsed().as_millis(),
+                    };
+                    let _ = core.report_server(payload).await;
+                }
+
+                if tries >= RETRIES {
+                    return Err(CoreError::PageFailed {
+                        page,
+                        attempts: tries,
+                        source: e,
+                    });
+                }
+
+                let chapter = core.fetch_chapter(chapter_id).await?;
+                *current_server = chapter.base_url;
+
+                tries += 1;
+            }
+            Err(e) => return Err(e),
+        };
+    }
 }
 
 // Only compile this module when running `cargo test`,
@@ -59,6 +121,12 @@ pub async fn download_chapter(
 mod tests {
     // Tests live in their own module, so bring in everything
     // from the file above, including private functions.
+    use serde_json::json;
+    use wiremock::{
+        Mock, MockServer, ResponseTemplate,
+        matchers::{method, path},
+    };
+
     use super::*;
 
     // #[test] marks a function for `cargo test` to run.
@@ -99,5 +167,108 @@ mod tests {
         let result = page_filename(99, "100-ab12.jpg");
 
         assert_eq!(result, Some(String::from("100.jpg")));
+    }
+
+    // Builds a fake MangaDex that always hands out `image_server`,
+    // and a Core that talks to it instead of the real one.
+    // `.expect(n)` fails the test unless it gets exactly n requests.
+    async fn fake_mangadex(image_server: &str, lookups: u64, reports: u64) -> (MockServer, Core) {
+        let api = MockServer::start().await;
+
+        Mock::given(method("GET"))
+            .and(path("/at-home/server/chapter-1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "result": "ok",
+                "baseUrl": image_server,
+                "chapter": { "hash": "abc", "data": ["1.png"], "dataSaver": ["1.jpg"] }
+            })))
+            .expect(lookups)
+            .mount(&api)
+            .await;
+
+        Mock::given(method("POST"))
+            .and(path("/report"))
+            .respond_with(ResponseTemplate::new(200))
+            .expect(reports)
+            .mount(&api)
+            .await;
+
+        let mut core = Core::new().unwrap();
+        core.base_url = api.uri();
+        core.report_url = api.uri();
+
+        (api, core)
+    }
+
+    // An image server that gives the same answer to every page request.
+    async fn image_server(response: ResponseTemplate, requests: u64) -> MockServer {
+        let server = MockServer::start().await;
+
+        Mock::given(method("GET"))
+            .and(path("/data/abc/1.png"))
+            .respond_with(response)
+            .expect(requests)
+            .mount(&server)
+            .await;
+
+        server
+    }
+
+    #[tokio::test]
+    async fn bad_server_is_reported_and_replaced() {
+        // Arrange: start on a broken server. The API offers a good one.
+        let bad = image_server(ResponseTemplate::new(404), 1).await;
+        let good = image_server(ResponseTemplate::new(200).set_body_bytes(b"image"), 1).await;
+        let (_api, core) = fake_mangadex(&good.uri(), 1, 1).await;
+        let mut current_server = bad.uri();
+
+        // Act
+        let bytes =
+            fetch_page_with_retry(&core, &mut current_server, "abc", "1.png", "chapter-1", 1)
+                .await
+                .unwrap();
+
+        // Assert: we got the page, and later pages will use the good server.
+        assert_eq!(bytes, b"image");
+        assert_eq!(current_server, good.uri());
+    }
+
+    #[tokio::test]
+    async fn gives_up_after_three_tries() {
+        // Arrange: the API keeps handing back the same broken server.
+        let bad = image_server(ResponseTemplate::new(404), 3).await;
+        let (_api, core) = fake_mangadex(&bad.uri(), 2, 3).await;
+        let mut current_server = bad.uri();
+
+        // Act
+        let result =
+            fetch_page_with_retry(&core, &mut current_server, "abc", "1.png", "chapter-1", 1).await;
+
+        // Assert: `matches!` checks an error's shape. We can't use
+        // assert_eq! because reqwest errors can't be compared.
+        assert!(matches!(
+            result,
+            Err(CoreError::PageFailed {
+                page: 1,
+                attempts: 3,
+                ..
+            })
+        ));
+    }
+
+    #[tokio::test]
+    async fn rate_limit_stops_immediately() {
+        // Arrange: the image server says we're going too fast.
+        let busy = image_server(ResponseTemplate::new(429), 1).await;
+        let (_api, core) = fake_mangadex(&busy.uri(), 0, 0).await;
+        let mut current_server = busy.uri();
+
+        // Act
+        let result =
+            fetch_page_with_retry(&core, &mut current_server, "abc", "1.png", "chapter-1", 1).await;
+
+        // Assert: the right error, and the server wasn't swapped out.
+        assert!(matches!(result, Err(CoreError::RateLimited)));
+        assert_eq!(current_server, busy.uri());
     }
 }
