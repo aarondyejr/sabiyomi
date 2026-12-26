@@ -65,4 +65,8 @@ Sabiyomi is an unofficial project and is not affiliated with MangaDex. It has no
 
 ## License
 
-GPL-3.0
+Copyright (C) 2026 Aaron Dye
+
+Sabiyomi is free software, licensed under the [GNU General Public License v3.0](LICENSE). You can use, change and share it, but if you distribute a modified version, you have to share its source code under the same license. It comes with no warranty.
+
+The license covers Sabiyomi's code, not the manga you read with it.
