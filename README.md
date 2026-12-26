@@ -1,0 +1,68 @@
+# Sabiyomi
+
+A free manga reader for your desktop, built with Rust, Tauri and SvelteKit.
+
+*Sabi* (錆, rust) + *yomi* (読み, reading).
+
+> **Status: early development.** Nothing is ready to use yet. The roadmap below shows what works so far.
+
+<!-- Add a screenshot here once there is something to show:
+![Sabiyomi reading view](docs/screenshot.png)
+-->
+
+## Roadmap
+
+- [ ] Download a chapter's pages by chapter ID
+- [ ] Reading view with page preloading
+- [ ] Remember your place in each chapter
+- [ ] Disk cache for pages
+- [ ] Refresh expired image server URLs automatically
+- [ ] Search MangaDex and browse chapters
+- [ ] Open local CBZ files
+
+## Install
+
+### Download
+
+Ready-made installers will be posted on the [Releases page](https://github.com/aarondyejr/sabiyomi/releases). There aren't any yet, so for now you'll need to build it yourself.
+
+### Build it yourself
+
+You'll need:
+
+- [Rust](https://rustup.rs)
+- [Node.js](https://nodejs.org) 22.17 or newer
+- The [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your operating system
+
+Get the code and start the app in development mode:
+
+```sh
+git clone https://github.com/aarondyejr/sabiyomi.git
+cd sabiyomi
+npm install
+npm run tauri dev
+```
+
+The first run is slow because Cargo compiles every dependency.
+
+To build your own installer:
+
+```sh
+npm run tauri build
+```
+
+The finished files go in `src-tauri/target/release/bundle/`.
+
+## How it works
+
+Rust handles the network requests, rate limiting and caching. SvelteKit draws the interface. All MangaDex requests go through Rust, because MangaDex doesn't allow other sites' pages to call its API or load its images directly.
+
+## Credits and content
+
+Manga data and images come from the [MangaDex](https://mangadex.org) API. Chapters are the work of their creators and of the scanlation groups that translate them. Please support official releases when you can.
+
+Sabiyomi is an unofficial project and is not affiliated with MangaDex. It has no ads or paid features, and this repository does not contain or host any manga.
+
+## License
+
+GPL-3.0
