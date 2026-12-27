@@ -1,6 +1,13 @@
-use std::path::{Path, PathBuf};
+use std::{
+    io,
+    path::{Path, PathBuf},
+};
 
 use reqwest::StatusCode;
+use tokio::{
+    fs::{self, File},
+    io::AsyncWriteExt,
+};
 
 use crate::{
     error::{CoreError, Result},
@@ -20,9 +27,29 @@ pub async fn save_page(bytes: &[u8], path: &Path) -> Result<()> {
         return Err(CoreError::InvalidParent(path.to_path_buf()));
     };
 
+    let part = path.with_added_extension("part");
+
     tokio::fs::create_dir_all(parent).await?;
 
-    Ok(tokio::fs::write(path, bytes).await?)
+    let write_result = async {
+        let mut file = File::create(&part).await?;
+        file.write_all(bytes).await?;
+        file.flush().await?;
+        file.sync_all().await?;
+        drop(file);
+
+        fs::rename(&part, path).await?;
+
+        Ok::<(), io::Error>(())
+    }
+    .await;
+
+    if let Err(e) = write_result {
+        let _ = fs::remove_file(&part).await;
+        return Err(CoreError::Io(e));
+    }
+
+    Ok(())
 }
 
 pub async fn download_chapter(
@@ -43,19 +70,20 @@ pub async fn download_chapter(
             return Err(CoreError::InvalidPage(filename.to_string()));
         };
 
-        let page = fetch_page_with_retry(
-            core,
-            &mut current_server,
-            &response.chapter.hash,
-            filename,
-            chapter_id,
-            pos + 1,
-        )
-        .await?;
-
         let path = chapter_folder.join(&local_name);
 
-        save_page(&page, &path).await?;
+        if !path.is_file() {
+            let page = fetch_page_with_retry(
+                core,
+                &mut current_server,
+                &response.chapter.hash,
+                filename,
+                chapter_id,
+                pos + 1,
+            )
+            .await?;
+            save_page(&page, &path).await?;
+        }
 
         pages.push(path);
     }
@@ -73,6 +101,7 @@ pub async fn fetch_page_with_retry(
 ) -> Result<Vec<u8>> {
     let mut tries = 1;
     loop {
+        // ex. https://something.mangadex.network/data/abc/abc123.png
         let url = format!("{}/data/{}/{}", current_server, hash, filename);
 
         let timer = std::time::Instant::now();
