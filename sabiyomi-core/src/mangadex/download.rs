@@ -10,6 +10,7 @@ use tokio::{
 };
 
 use crate::{
+    cache::{Cache, SavedChapter},
     error::{CoreError, Result},
     mangadex::{client::Core, responses::ReportPayload},
 };
@@ -22,7 +23,7 @@ pub fn page_filename(pos: usize, original: &str) -> Option<String> {
     Some(format!("{:03}.{}", pos + 1, ext))
 }
 
-pub async fn save_page(bytes: &[u8], path: &Path) -> Result<()> {
+pub async fn write_atomic(bytes: &[u8], path: &Path) -> Result<()> {
     let Some(parent) = path.parent() else {
         return Err(CoreError::InvalidParent(path.to_path_buf()));
     };
@@ -54,14 +55,23 @@ pub async fn save_page(bytes: &[u8], path: &Path) -> Result<()> {
 
 pub async fn download_chapter(
     core: &Core,
+    cache: &Cache,
     chapter_id: &str,
-    download_folder: &Path,
 ) -> Result<Vec<PathBuf>> {
+    let chapter_folder = cache.get_chapter_folder(chapter_id);
+
+    if let Some(chapter) = cache.load(chapter_id).await? {
+        return Ok(chapter
+            .pages
+            .iter()
+            .map(|name| chapter_folder.join(name))
+            .collect());
+    }
+
     let response = core.fetch_chapter(chapter_id).await?;
 
-    let chapter_folder = download_folder.join(chapter_id);
-
     let mut pages: Vec<PathBuf> = Vec::new();
+    let mut local_names: Vec<String> = Vec::new();
 
     let mut current_server = response.base_url;
 
@@ -82,11 +92,19 @@ pub async fn download_chapter(
                 pos + 1,
             )
             .await?;
-            save_page(&page, &path).await?;
+            write_atomic(&page, &path).await?;
         }
 
         pages.push(path);
+        local_names.push(local_name)
     }
+
+    let saved_chapter = SavedChapter {
+        hash: response.chapter.hash,
+        pages: local_names,
+    };
+
+    cache.save(chapter_id, &saved_chapter).await?;
 
     Ok(pages)
 }
