@@ -3,6 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use futures::{StreamExt, TryStreamExt, stream};
 use reqwest::StatusCode;
 use tokio::{
     fs::{self, File},
@@ -71,34 +72,32 @@ pub async fn download_chapter(
 
     let response = core.fetch_chapter(chapter_id).await?;
 
-    let mut pages: Vec<PathBuf> = Vec::new();
-    let mut local_names: Vec<String> = Vec::new();
-
     let current_server = Mutex::new(response.base_url);
 
-    for (pos, filename) in response.chapter.data.iter().enumerate() {
-        let Some(local_name) = page_filename(pos, filename) else {
-            return Err(CoreError::InvalidPage(filename.to_string()));
-        };
-
-        let path = chapter_folder.join(&local_name);
-
-        if !path.is_file() {
-            let page = fetch_page_with_retry(
+    let jobs: Vec<_> = response
+        .chapter
+        .data
+        .iter()
+        .enumerate()
+        .map(|(pos, filename)| {
+            download_page(
                 core,
                 &current_server,
                 &response.chapter.hash,
-                filename,
                 chapter_id,
-                pos + 1,
+                &chapter_folder,
+                filename,
+                pos,
             )
-            .await?;
-            write_atomic(&page, &path).await?;
-        }
+        })
+        .collect();
 
-        pages.push(path);
-        local_names.push(local_name)
-    }
+    let local_names: Vec<String> = stream::iter(jobs).buffered(3).try_collect().await?;
+
+    let paths = local_names
+        .iter()
+        .map(|name| chapter_folder.join(name))
+        .collect();
 
     let saved_chapter = SavedChapter {
         hash: response.chapter.hash,
@@ -107,7 +106,31 @@ pub async fn download_chapter(
 
     cache.save(chapter_id, &saved_chapter).await?;
 
-    Ok(pages)
+    Ok(paths)
+}
+
+pub async fn download_page(
+    core: &Core,
+    current_server: &Mutex<String>,
+    hash: &str,
+    chapter_id: &str,
+    chapter_folder: &Path,
+    filename: &String,
+    pos: usize,
+) -> Result<String> {
+    let Some(local_name) = page_filename(pos, filename) else {
+        return Err(CoreError::InvalidPage(filename.to_string()));
+    };
+
+    let path = chapter_folder.join(&local_name);
+
+    if !path.is_file() {
+        let page = fetch_page_with_retry(core, current_server, hash, filename, chapter_id, pos + 1)
+            .await?;
+        write_atomic(&page, &path).await?;
+    }
+
+    Ok(local_name)
 }
 
 pub async fn fetch_page_with_retry(
@@ -201,7 +224,7 @@ mod tests {
         assert_eq!(result, Some(String::from("001.png")));
     }
 
-    // Use different values from the first test. Otherwise a
+    // Use different values from the first test, Otherwise a
     // function that always returned "001.png" would pass.
     #[test]
     fn tenth_page_keeps_its_jpg_extension() {
