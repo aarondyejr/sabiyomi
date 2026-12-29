@@ -121,6 +121,7 @@
 
 <main class="mx-auto flex min-h-screen max-w-3xl flex-col gap-4 p-6">
     <h1 class="text-2xl font-bold">Sabiyomi</h1>
+    <a href="/search">Search</a>
 
     <form class="flex gap-2" onsubmit={openChapter}>
         <input

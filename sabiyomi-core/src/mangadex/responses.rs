@@ -2,6 +2,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::manga::MangaSummary;
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChapterResponse {
@@ -44,16 +46,45 @@ pub struct MangaResponse {
 #[serde(rename_all = "camelCase")]
 pub struct MangaAttributes {
     pub title: BTreeMap<String, String>,
+    pub alt_titles: Vec<BTreeMap<String, String>>,
+}
+
+impl MangaResponse {
+    pub fn into_summary(self, preferred_lang: Option<&str>) -> MangaSummary {
+        let title = self
+            .attributes
+            .title(preferred_lang)
+            .filter(|t| !t.trim().is_empty())
+            .unwrap_or("Untitled")
+            .to_string();
+
+        MangaSummary { id: self.id, title }
+    }
+}
+
+impl SearchResponse {
+    pub fn into_summaries(self, preferred_lang: Option<&str>) -> Vec<MangaSummary> {
+        self.data
+            .into_iter()
+            .map(|m| m.into_summary(preferred_lang))
+            .collect()
+    }
 }
 
 impl MangaAttributes {
     pub fn title(&self, preferred_lang: Option<&str>) -> Option<&str> {
         preferred_lang
-            .and_then(|lang| self.title.get(lang))
-            .or_else(|| self.title.get("en"))
+            .and_then(|lang| self.title_in(lang))
+            .or_else(|| self.title_in("en"))
             .or_else(|| self.title.get("ja-ro"))
             .or_else(|| self.title.first_key_value().map(|(_, v)| v))
             .map(String::as_str)
+    }
+
+    fn title_in(&self, lang: &str) -> Option<&String> {
+        self.title
+            .get(lang)
+            .or_else(|| self.alt_titles.iter().find_map(|titles| titles.get(lang)))
     }
 }
 
@@ -62,12 +93,18 @@ mod tests {
     use super::*;
 
     // Builds attributes from (language, title) pairs.
-    fn attributes(titles: &[(&str, &str)]) -> MangaAttributes {
+    fn titles(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+        pairs
+            .iter()
+            .map(|(language, title)| (language.to_string(), title.to_string()))
+            .collect()
+    }
+
+    // Builds attributes from (language, title) pairs.
+    fn attributes(main: &[(&str, &str)]) -> MangaAttributes {
         MangaAttributes {
-            title: titles
-                .iter()
-                .map(|(language, title)| (language.to_string(), title.to_string()))
-                .collect(),
+            title: titles(main),
+            alt_titles: Vec::new(),
         }
     }
 
@@ -103,5 +140,25 @@ mod tests {
     #[test]
     fn no_titles_gives_none() {
         assert_eq!(attributes(&[]).title(None), None);
+    }
+
+    // The real case: Spice & Wolf's main title is only in romanized Japanese.
+    #[test]
+    fn english_alt_title_beats_a_romanized_main_title() {
+        let mut manga = attributes(&[("ja-ro", "Ookami to Koushinryou")]);
+        manga.alt_titles = vec![
+            titles(&[("fr", "Spice & Wolf (FR)")]),
+            titles(&[("en", "Spice & Wolf")]),
+        ];
+
+        assert_eq!(manga.title(None), Some("Spice & Wolf"));
+    }
+
+    #[test]
+    fn preferred_alt_title_beats_an_english_main_title() {
+        let mut manga = attributes(&[("en", "English")]);
+        manga.alt_titles = vec![titles(&[("es", "Spanish")])];
+
+        assert_eq!(manga.title(Some("es")), Some("Spanish"));
     }
 }
