@@ -24,7 +24,8 @@ A free manga reader for your desktop, built with Rust, Tauri and SvelteKit.
 
 ### Download
 
-Ready-made installers will be posted on the [Releases page](https://github.com/aarondyejr/sabiyomi/releases). There aren't any yet, so for now you'll need to build it yourself.
+Ready-made installers will be posted on the [Releases page](https://github.com/aarondyejr/sabiyomi/releases). There
+aren't any yet, so for now you'll need to build it yourself.
 
 ### Build it yourself
 
@@ -51,22 +52,27 @@ To build your own installer:
 npm run tauri build
 ```
 
-The finished files go in `src-tauri/target/release/bundle/`.
+The finished files go in `target/release/bundle/`.
 
 ## How it works
 
-Rust handles the network requests, rate limiting and caching. SvelteKit draws the interface. All MangaDex requests go through Rust, because MangaDex doesn't allow other sites' pages to call its API or load its images directly.
+Rust handles the network requests, rate limiting and caching. SvelteKit draws the interface. All MangaDex requests go
+through Rust, because MangaDex doesn't allow other sites' pages to call its API or load its images directly.
 
 ## Credits and content
 
-Manga data and images come from the [MangaDex](https://mangadex.org) API. Chapters are the work of their creators and of the scanlation groups that translate them. Please support official releases when you can.
+Manga data and images come from the [MangaDex](https://mangadex.org) API. Chapters are the work of their creators and of
+the scanlation groups that translate them. Please support official releases when you can.
 
-Sabiyomi is an unofficial project and is not affiliated with MangaDex. It has no ads or paid features, and this repository does not contain or host any manga.
+Sabiyomi is an unofficial project and is not affiliated with MangaDex. It has no ads or paid features, and this
+repository does not contain or host any manga.
 
 ## License
 
 Copyright (C) 2026 Aaron Dye
 
-Sabiyomi is free software, licensed under the [GNU General Public License v3.0](LICENSE). You can use, change and share it, but if you distribute a modified version, you have to share its source code under the same license. It comes with no warranty.
+Sabiyomi is free software, licensed under the [GNU General Public License v3.0](LICENSE). You can use, change and share
+it, but if you distribute a modified version, you have to share its source code under the same license. It comes with no
+warranty.
 
 The license covers Sabiyomi's code, not the manga you read with it.
