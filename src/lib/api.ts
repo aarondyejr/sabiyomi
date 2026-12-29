@@ -1,0 +1,53 @@
+// One typed function per Tauri command. If you rename a command, an argument
+// or a field in Rust, this is the only file on the frontend to update.
+import {invoke} from "@tauri-apps/api/core";
+
+export type MangaSummary = {
+    id: string;
+    title: string;
+};
+
+export type ChapterSummary = {
+    id: string;
+    volume: string | null;
+    chapterNumber: string | null;
+    title: string | null;
+    pageCount: number;
+    /** False when the chapter can't be opened in the app. */
+    readable: boolean;
+    /** Where to read it instead, if it's hosted on another site. */
+    externalUrl: string | null;
+};
+
+/** `page` counts from 0. */
+export type ReadProgress = {
+    page: number;
+    total: number;
+};
+
+// Every function here throws a string if Rust returns an error.
+
+export function searchManga(
+    title: string,
+    options: { preferredLang?: string; limit?: number } = {},
+): Promise<MangaSummary[]> {
+    return invoke("search_manga", {title, ...options});
+}
+
+export function fetchChapters(mangaId: string, lang = "en"): Promise<ChapterSummary[]> {
+    return invoke("fetch_chapters", {mangaId, lang});
+}
+
+/** Downloads a chapter if needed. Gives back file paths, in reading order. */
+export function downloadChapter(chapterId: string): Promise<string[]> {
+    return invoke("download_chapter", {chapterId});
+}
+
+/** Gives back null if the chapter has never been read. */
+export function loadProgress(chapterId: string): Promise<ReadProgress | null> {
+    return invoke("load_progress", {chapterId});
+}
+
+export function saveProgress(chapterId: string, progress: ReadProgress): Promise<void> {
+    return invoke("save_progress", {chapterId, progress});
+}

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::manga::MangaSummary;
+use crate::manga::{ChapterSummary, MangaSummary};
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -49,6 +49,57 @@ pub struct MangaAttributes {
     pub alt_titles: Vec<BTreeMap<String, String>>,
 }
 
+/// One batch of a manga's chapters.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FeedResponse {
+    pub data: Vec<FeedChapter>,
+    /// How many chapters there are in all, not just in this batch.
+    pub total: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FeedChapter {
+    pub id: String,
+    pub attributes: ChapterAttributes,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChapterAttributes {
+    pub volume: Option<String>,
+    /// Text, because of chapters like "12.5". Missing for most one-shots.
+    pub chapter: Option<String>,
+    pub title: Option<String>,
+    pub pages: u32,
+    pub translated_language: String,
+    /// Set when the chapter is hosted on another site.
+    pub external_url: Option<String>,
+    pub is_unavailable: bool,
+}
+
+impl ChapterAttributes {
+    pub fn is_readable(&self) -> bool {
+        self.external_url.is_none() && !self.is_unavailable
+    }
+}
+
+impl FeedChapter {
+    pub fn into_summary(self) -> ChapterSummary {
+        let readable = self.attributes.is_readable();
+        ChapterSummary {
+            id: self.id,
+            title: self.attributes.title,
+            volume: self.attributes.volume,
+            chapter_number: self.attributes.chapter,
+            page_count: self.attributes.pages,
+            external_url: self.attributes.external_url,
+            readable,
+        }
+    }
+}
+
 impl MangaResponse {
     pub fn into_summary(self, preferred_lang: Option<&str>) -> MangaSummary {
         let title = self
@@ -68,6 +119,12 @@ impl SearchResponse {
             .into_iter()
             .map(|m| m.into_summary(preferred_lang))
             .collect()
+    }
+}
+
+impl FeedResponse {
+    pub fn into_summaries(self) -> Vec<ChapterSummary> {
+        self.data.into_iter().map(|m| m.into_summary()).collect()
     }
 }
 
@@ -105,6 +162,18 @@ mod tests {
         MangaAttributes {
             title: titles(main),
             alt_titles: Vec::new(),
+        }
+    }
+
+    fn chapter(external_url: Option<&str>, is_unavailable: bool) -> ChapterAttributes {
+        ChapterAttributes {
+            volume: None,
+            chapter: Some(String::from("1")),
+            title: None,
+            pages: 10,
+            translated_language: String::from("en"),
+            external_url: external_url.map(String::from),
+            is_unavailable,
         }
     }
 
@@ -160,5 +229,21 @@ mod tests {
         manga.alt_titles = vec![titles(&[("es", "Spanish")])];
 
         assert_eq!(manga.title(Some("es")), Some("Spanish"));
+    }
+
+    #[test]
+    fn normal_chapter_is_readable() {
+        assert!(chapter(None, false).is_readable());
+    }
+
+    #[test]
+    fn chapter_on_another_site_is_not_readable() {
+        assert!(!chapter(Some("https://example.com"), false).is_readable());
+    }
+
+    #[test]
+    fn unavailable_chapter_is_not_readable() {
+        assert!(!chapter(None, true).is_readable());
+        assert!(!chapter(Some("https://example.com"), true).is_readable());
     }
 }

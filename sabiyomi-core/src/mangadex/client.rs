@@ -5,8 +5,8 @@ use url::Url;
 
 use crate::{
     error::Result,
-    manga::MangaSummary,
-    mangadex::responses::{ChapterResponse, ReportPayload, SearchResponse},
+    manga::{ChapterSummary, MangaSummary},
+    mangadex::responses::{ChapterResponse, FeedResponse, ReportPayload, SearchResponse},
 };
 
 pub struct Core {
@@ -71,6 +71,31 @@ impl Core {
             .await?;
 
         Ok(results.into_summaries(preferred_lang))
+    }
+
+    pub async fn fetch_chapters(
+        &self,
+        manga_id: &str,
+        lang: &str,
+        limit: Option<u32>,
+    ) -> Result<Vec<ChapterSummary>> {
+        let limit = limit.unwrap_or(500);
+
+        let results = self
+            .client
+            .get(format!("{}/manga/{}/feed", self.base_url, manga_id))
+            .query(&[
+                ("translatedLanguage[]", lang),
+                ("limit", &limit.to_string()),
+                ("order[chapter]", "asc"),
+            ])
+            .send()
+            .await?
+            .error_for_status()?
+            .json::<FeedResponse>()
+            .await?;
+
+        Ok(results.into_summaries())
     }
 
     pub async fn report_server(&self, report: ReportPayload) -> Result<()> {
