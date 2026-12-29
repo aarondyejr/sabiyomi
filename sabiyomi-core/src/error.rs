@@ -28,6 +28,12 @@ pub enum CoreError {
 
     #[error(transparent)]
     Json(#[from] serde_json::Error),
+
+    #[error(transparent)]
+    Sqlite(#[from] sqlx::Error),
+
+    #[error(transparent)]
+    MigrateError(#[from] sqlx::migrate::MigrateError),
 }
 
 pub type Result<T> = std::result::Result<T, CoreError>;

@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use sabiyomi_core::{
-    cache::Cache,
+    library::Library,
     mangadex::{client::Core, download},
 };
 use tauri::{Manager, State};
@@ -11,23 +11,27 @@ async fn download_chapter(
     state: State<'_, AppState>,
     chapter_id: String,
 ) -> Result<Vec<PathBuf>, String> {
-    download::download_chapter(&state.core, &state.cache, &chapter_id)
+    download::download_chapter(&state.core, &state.library, &chapter_id)
         .await
         .map_err(|e| e.to_string())
 }
 
 struct AppState {
     core: Core,
-    cache: Cache,
+    library: Library,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
+            let data_folder = app.path().app_data_dir()?;
+
+            let library = tauri::async_runtime::block_on(Library::new(data_folder))?;
+
             app.manage(AppState {
                 core: Core::new()?,
-                cache: Cache::new(app.path().app_data_dir()?.join("downloads")),
+                library,
             });
 
             Ok(())
