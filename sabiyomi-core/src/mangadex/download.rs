@@ -7,6 +7,7 @@ use reqwest::StatusCode;
 use tokio::{
     fs::{self, File},
     io::AsyncWriteExt,
+    sync::Mutex,
 };
 
 use crate::{
@@ -73,7 +74,7 @@ pub async fn download_chapter(
     let mut pages: Vec<PathBuf> = Vec::new();
     let mut local_names: Vec<String> = Vec::new();
 
-    let mut current_server = response.base_url;
+    let current_server = Mutex::new(response.base_url);
 
     for (pos, filename) in response.chapter.data.iter().enumerate() {
         let Some(local_name) = page_filename(pos, filename) else {
@@ -85,7 +86,7 @@ pub async fn download_chapter(
         if !path.is_file() {
             let page = fetch_page_with_retry(
                 core,
-                &mut current_server,
+                &current_server,
                 &response.chapter.hash,
                 filename,
                 chapter_id,
@@ -111,7 +112,7 @@ pub async fn download_chapter(
 
 pub async fn fetch_page_with_retry(
     core: &Core,
-    current_server: &mut String,
+    current_server: &Mutex<String>,
     hash: &str,
     filename: &str,
     chapter_id: &str,
@@ -120,7 +121,11 @@ pub async fn fetch_page_with_retry(
     let mut tries = 1;
     loop {
         // ex. https://something.mangadex.network/data/abc/abc123.png
-        let url = format!("{}/data/{}/{}", current_server, hash, filename);
+
+        // Grab the current server from the Mutex and immediately hand the key back.
+        let server = current_server.lock().await.clone();
+
+        let url = format!("{}/data/{}/{}", server, hash, filename);
 
         let timer = std::time::Instant::now();
 
@@ -152,8 +157,12 @@ pub async fn fetch_page_with_retry(
                     });
                 }
 
-                let chapter = core.fetch_chapter(chapter_id).await?;
-                *current_server = chapter.base_url;
+                let mut guard = current_server.lock().await;
+
+                if *guard == server {
+                    let chapter = core.fetch_chapter(chapter_id).await?;
+                    *guard = chapter.base_url;
+                }
 
                 tries += 1;
             }
@@ -267,17 +276,16 @@ mod tests {
         let bad = image_server(ResponseTemplate::new(404), 1).await;
         let good = image_server(ResponseTemplate::new(200).set_body_bytes(b"image"), 1).await;
         let (_api, core) = fake_mangadex(&good.uri(), 1, 1).await;
-        let mut current_server = bad.uri();
+        let current_server = Mutex::new(bad.uri());
 
         // Act
-        let bytes =
-            fetch_page_with_retry(&core, &mut current_server, "abc", "1.png", "chapter-1", 1)
-                .await
-                .unwrap();
+        let bytes = fetch_page_with_retry(&core, &current_server, "abc", "1.png", "chapter-1", 1)
+            .await
+            .unwrap();
 
         // Assert: we got the page, and later pages will use the good server.
         assert_eq!(bytes, b"image");
-        assert_eq!(current_server, good.uri());
+        assert_eq!(*current_server.lock().await, good.uri());
     }
 
     #[tokio::test]
@@ -285,11 +293,18 @@ mod tests {
         // Arrange: the API keeps handing back the same broken server.
         let bad = image_server(ResponseTemplate::new(404), 3).await;
         let (_api, core) = fake_mangadex(&bad.uri(), 2, 3).await;
-        let mut current_server = bad.uri();
+        let current_server = bad.uri();
 
         // Act
-        let result =
-            fetch_page_with_retry(&core, &mut current_server, "abc", "1.png", "chapter-1", 1).await;
+        let result = fetch_page_with_retry(
+            &core,
+            &Mutex::new(current_server),
+            "abc",
+            "1.png",
+            "chapter-1",
+            1,
+        )
+        .await;
 
         // Assert: `matches!` checks an error's shape. We can't use
         // assert_eq! because reqwest errors can't be compared.
@@ -308,14 +323,14 @@ mod tests {
         // Arrange: the image server says we're going too fast.
         let busy = image_server(ResponseTemplate::new(429), 1).await;
         let (_api, core) = fake_mangadex(&busy.uri(), 0, 0).await;
-        let mut current_server = busy.uri();
+        let current_server = Mutex::new(busy.uri());
 
         // Act
         let result =
-            fetch_page_with_retry(&core, &mut current_server, "abc", "1.png", "chapter-1", 1).await;
+            fetch_page_with_retry(&core, &current_server, "abc", "1.png", "chapter-1", 1).await;
 
         // Assert: the right error, and the server wasn't swapped out.
         assert!(matches!(result, Err(CoreError::RateLimited)));
-        assert_eq!(current_server, busy.uri());
+        assert_eq!(*current_server.lock().await, busy.uri());
     }
 }
