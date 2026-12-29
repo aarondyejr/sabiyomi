@@ -16,4 +16,5 @@ pub struct ChapterSummary {
     pub page_count: u32,
     pub readable: bool,
     pub external_url: Option<String>,
+    pub groups: Vec<String>,
 }

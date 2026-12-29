@@ -87,6 +87,7 @@
                         >
                             {label(chapter)} ({chapter.pageCount} pages)
                         </button>
+                        {chapter.groups.join(", ") || "No group"}
                         {#if chapter.externalUrl}{chapter.externalUrl}{/if}
                     </li>
                 {/each}

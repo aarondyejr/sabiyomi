@@ -88,6 +88,7 @@ impl Core {
                 ("translatedLanguage[]", lang),
                 ("limit", &limit.to_string()),
                 ("order[chapter]", "asc"),
+                ("includes[]", "scanlation_group"),
             ])
             .send()
             .await?

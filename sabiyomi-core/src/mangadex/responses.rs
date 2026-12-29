@@ -63,6 +63,7 @@ pub struct FeedResponse {
 pub struct FeedChapter {
     pub id: String,
     pub attributes: ChapterAttributes,
+    pub relationships: Vec<Relationship>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -79,6 +80,21 @@ pub struct ChapterAttributes {
     pub is_unavailable: bool,
 }
 
+/// Something a chapter is linked to, like its manga or a scanlation group.
+#[derive(Debug, Deserialize)]
+pub struct Relationship {
+    /// `type` is a reserved word in Rust, so it needs another name here.
+    #[serde(rename = "type")]
+    pub kind: String,
+    /// Only filled in for the kinds asked for with `includes[]`.
+    pub attributes: Option<RelationshipAttributes>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct RelationshipAttributes {
+    pub name: Option<String>,
+}
+
 impl ChapterAttributes {
     pub fn is_readable(&self) -> bool {
         self.external_url.is_none() && !self.is_unavailable
@@ -88,6 +104,7 @@ impl ChapterAttributes {
 impl FeedChapter {
     pub fn into_summary(self) -> ChapterSummary {
         let readable = self.attributes.is_readable();
+        let groups = self.group_names();
         ChapterSummary {
             id: self.id,
             title: self.attributes.title,
@@ -95,8 +112,17 @@ impl FeedChapter {
             chapter_number: self.attributes.chapter,
             page_count: self.attributes.pages,
             external_url: self.attributes.external_url,
+            groups,
             readable,
         }
+    }
+
+    pub fn group_names(&self) -> Vec<String> {
+        self.relationships
+            .iter()
+            .filter(|r| r.kind == "scanlation_group")
+            .filter_map(|r| r.attributes.as_ref()?.name.clone())
+            .collect()
     }
 }
 

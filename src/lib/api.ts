@@ -13,6 +13,8 @@ export type ChapterSummary = {
     chapterNumber: string | null;
     title: string | null;
     pageCount: number;
+    /** Who translated it. Empty if there's no group. */
+    groups: string[];
     /** False when the chapter can't be opened in the app. */
     readable: boolean;
     /** Where to read it instead, if it's hosted on another site. */
