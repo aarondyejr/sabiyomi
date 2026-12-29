@@ -62,7 +62,7 @@ pub async fn download_chapter(
 ) -> Result<Vec<PathBuf>> {
     let chapter_folder = library.get_chapter_folder(chapter_id);
 
-    if let Some(chapter) = library.load(chapter_id).await? {
+    if let Some(chapter) = library.load_chapter(chapter_id).await? {
         return Ok(chapter
             .pages
             .iter()
@@ -104,7 +104,7 @@ pub async fn download_chapter(
         pages: local_names,
     };
 
-    library.save(chapter_id, &saved_chapter).await?;
+    library.save_chapter(chapter_id, &saved_chapter).await?;
 
     Ok(paths)
 }
