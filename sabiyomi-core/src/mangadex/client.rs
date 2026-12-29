@@ -5,7 +5,7 @@ use url::Url;
 
 use crate::{
     error::Result,
-    mangadex::responses::{ChapterResponse, ReportPayload},
+    mangadex::responses::{ChapterResponse, ReportPayload, SearchResponse},
 };
 
 pub struct Core {
@@ -49,6 +49,20 @@ impl Core {
             .bytes()
             .await?
             .to_vec())
+    }
+
+    pub async fn search_manga(&self, title: &str, limit: Option<u32>) -> Result<SearchResponse> {
+        let limit = limit.unwrap_or(5);
+
+        Ok(self
+            .client
+            .get(format!("{}/manga", self.base_url))
+            .query(&[("title", title), ("limit", &limit.to_string())])
+            .send()
+            .await?
+            .error_for_status()?
+            .json::<SearchResponse>()
+            .await?)
     }
 
     pub async fn report_server(&self, report: ReportPayload) -> Result<()> {
