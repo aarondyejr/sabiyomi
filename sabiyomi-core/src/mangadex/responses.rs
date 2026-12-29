@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::manga::{ChapterSummary, MangaSummary};
 
@@ -40,13 +40,18 @@ pub struct SearchResponse {
 pub struct MangaResponse {
     pub id: String,
     pub attributes: MangaAttributes,
+    pub relationships: Vec<Relationship>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MangaAttributes {
+    #[serde(deserialize_with = "map_or_empty_list")]
     pub title: BTreeMap<String, String>,
     pub alt_titles: Vec<BTreeMap<String, String>>,
+    #[serde(deserialize_with = "map_or_empty_list")]
+    pub description: BTreeMap<String, String>,
+    pub status: String,
 }
 
 /// One batch of a manga's chapters.
@@ -112,6 +117,7 @@ impl FeedChapter {
             chapter_number: self.attributes.chapter,
             page_count: self.attributes.pages,
             external_url: self.attributes.external_url,
+            language: self.attributes.translated_language,
             groups,
             readable,
         }
@@ -135,7 +141,27 @@ impl MangaResponse {
             .unwrap_or("Untitled")
             .to_string();
 
-        MangaSummary { id: self.id, title }
+        let authors = self.author_names();
+        let description = self
+            .attributes
+            .description(preferred_lang)
+            .map(String::from);
+
+        MangaSummary {
+            id: self.id,
+            title,
+            status: self.attributes.status,
+            description,
+            authors,
+        }
+    }
+
+    pub fn author_names(&self) -> Vec<String> {
+        self.relationships
+            .iter()
+            .filter(|r| r.kind == "author")
+            .filter_map(|r| r.attributes.as_ref()?.name.clone())
+            .collect()
     }
 }
 
@@ -164,11 +190,38 @@ impl MangaAttributes {
             .map(String::as_str)
     }
 
+    pub fn description(&self, preferred_lang: Option<&str>) -> Option<&str> {
+        preferred_lang
+            .and_then(|lang| self.description.get(lang))
+            .or_else(|| self.description.get("en"))
+            .or_else(|| self.description.first_key_value().map(|(_, v)| v))
+            .map(String::as_str)
+    }
+
     fn title_in(&self, lang: &str) -> Option<&String> {
         self.title
             .get(lang)
             .or_else(|| self.alt_titles.iter().find_map(|titles| titles.get(lang)))
     }
+}
+
+/// MangaDex can send an empty map as `[]` instead of `{}`. Without this,
+/// one manga like that would make the whole search fail.
+fn map_or_empty_list<'de, D>(deserializer: D) -> Result<BTreeMap<String, String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum MapOrList {
+        Map(BTreeMap<String, String>),
+        List([String; 0]),
+    }
+
+    Ok(match MapOrList::deserialize(deserializer)? {
+        MapOrList::Map(map) => map,
+        MapOrList::List([]) => BTreeMap::new(),
+    })
 }
 
 #[cfg(test)]
@@ -188,6 +241,8 @@ mod tests {
         MangaAttributes {
             title: titles(main),
             alt_titles: Vec::new(),
+            description: Default::default(),
+            status: "".to_string(),
         }
     }
 
@@ -200,6 +255,15 @@ mod tests {
             translated_language: String::from("en"),
             external_url: external_url.map(String::from),
             is_unavailable,
+        }
+    }
+
+    fn relationship(kind: &str, name: Option<&str>) -> Relationship {
+        Relationship {
+            kind: String::from(kind),
+            attributes: name.map(|name| RelationshipAttributes {
+                name: Some(String::from(name)),
+            }),
         }
     }
 
@@ -271,5 +335,55 @@ mod tests {
     fn unavailable_chapter_is_not_readable() {
         assert!(!chapter(None, true).is_readable());
         assert!(!chapter(Some("https://example.com"), true).is_readable());
+    }
+
+    #[test]
+    fn description_follows_the_same_order_as_the_title() {
+        let mut manga = attributes(&[("en", "Title")]);
+        manga.description = titles(&[("de", "German"), ("en", "English"), ("es", "Spanish")]);
+
+        assert_eq!(manga.description(Some("es")), Some("Spanish"));
+        assert_eq!(manga.description(None), Some("English"));
+
+        manga.description = titles(&[("ko", "Korean")]);
+        assert_eq!(manga.description(None), Some("Korean"));
+    }
+
+    // Has a title on purpose, so falling back to the title would fail this.
+    #[test]
+    fn no_description_gives_none() {
+        assert_eq!(attributes(&[("en", "Title")]).description(None), None);
+    }
+
+    #[test]
+    fn collects_every_author_and_nobody_else() {
+        let manga = MangaResponse {
+            id: String::from("manga-1"),
+            attributes: attributes(&[("en", "Title")]),
+            relationships: vec![
+                relationship("author", Some("Author A")),
+                relationship("artist", Some("Artist")),
+                relationship("author", Some("Author B")),
+                relationship("author", None),
+            ],
+        };
+
+        assert_eq!(manga.author_names(), ["Author A", "Author B"]);
+    }
+
+    #[test]
+    fn collects_every_group_and_nobody_else() {
+        let chapter = FeedChapter {
+            id: String::from("chapter-1"),
+            attributes: chapter(None, false),
+            relationships: vec![
+                relationship("scanlation_group", Some("Group A")),
+                relationship("user", Some("Uploader")),
+                relationship("scanlation_group", Some("Group B")),
+                relationship("manga", None),
+            ],
+        };
+
+        assert_eq!(chapter.group_names(), ["Group A", "Group B"]);
     }
 }

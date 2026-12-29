@@ -5,6 +5,9 @@ import {invoke} from "@tauri-apps/api/core";
 export type MangaSummary = {
     id: string;
     title: string;
+    description: string | null;
+    status: string;
+    authors: string[];
 };
 
 export type ChapterSummary = {
@@ -13,6 +16,7 @@ export type ChapterSummary = {
     chapterNumber: string | null;
     title: string | null;
     pageCount: number;
+    language: string;
     /** Who translated it. Empty if there's no group. */
     groups: string[];
     /** False when the chapter can't be opened in the app. */
@@ -40,9 +44,12 @@ export function fetchChapters(mangaId: string, lang = "en"): Promise<ChapterSumm
     return invoke("fetch_chapters", {mangaId, lang});
 }
 
-/** Downloads a chapter if needed. Gives back file paths, in reading order. */
-export function downloadChapter(chapterId: string): Promise<string[]> {
-    return invoke("download_chapter", {chapterId});
+/**
+ * Downloads a chapter if needed. Gives back file paths, in reading order.
+ * The manga and chapter details are saved with it, for reading offline.
+ */
+export function downloadChapter(manga: MangaSummary, chapter: ChapterSummary): Promise<string[]> {
+    return invoke("download_chapter", {manga, chapter});
 }
 
 /** Gives back null if the chapter has never been read. */

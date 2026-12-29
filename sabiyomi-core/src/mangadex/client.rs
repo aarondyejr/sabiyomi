@@ -1,7 +1,12 @@
 use std::time::Duration;
 
 use reqwest::Client;
+use serde_json::json;
 use url::Url;
+use wiremock::{
+    Mock, MockServer, ResponseTemplate,
+    matchers::{path, query_param},
+};
 
 use crate::{
     error::Result,
@@ -63,7 +68,11 @@ impl Core {
         let results = self
             .client
             .get(format!("{}/manga", self.base_url))
-            .query(&[("title", title), ("limit", &limit.to_string())])
+            .query(&[
+                ("title", title),
+                ("limit", &limit.to_string()),
+                ("includes[]", "author"),
+            ])
             .send()
             .await?
             .error_for_status()?
@@ -120,6 +129,41 @@ fn is_mangadex(url: &str) -> bool {
         url.host_str()
             .is_some_and(|host| host == "mangadex.org" || host.ends_with(".mangadex.org"))
     })
+}
+
+// These fake servers only answer when the query is exactly right,
+// so a misspelled name turns into a 404.
+#[tokio::test]
+async fn search_asks_for_authors() {
+    let api = MockServer::start().await;
+    Mock::given(path("/manga"))
+        .and(query_param("title", "Spice & Wolf"))
+        .and(query_param("includes[]", "author"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": [] })))
+        .mount(&api)
+        .await;
+
+    let mut core = Core::new().unwrap();
+    core.base_url = api.uri();
+
+    assert!(core.search_manga("Spice & Wolf", None, None).await.is_ok());
+}
+
+#[tokio::test]
+async fn chapter_list_asks_for_groups_in_order() {
+    let api = MockServer::start().await;
+    Mock::given(path("/manga/manga-1/feed"))
+        .and(query_param("translatedLanguage[]", "en"))
+        .and(query_param("order[chapter]", "asc"))
+        .and(query_param("includes[]", "scanlation_group"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": [], "total": 0 })))
+        .mount(&api)
+        .await;
+
+    let mut core = Core::new().unwrap();
+    core.base_url = api.uri();
+
+    assert!(core.fetch_chapters("manga-1", "en", None).await.is_ok());
 }
 
 #[cfg(test)]

@@ -2,18 +2,26 @@
 // pages, and remembering your place.
 //
 //     const reader = new Reader();
-//     await reader.open(chapterId);
+//     await reader.open(manga, chapter);
 //     reader.next();
 //
 //     <img src={reader.src} alt={`Page ${reader.page + 1}`} />
 import {convertFileSrc} from "@tauri-apps/api/core";
-import {downloadChapter, loadProgress, type ReadProgress, saveProgress} from "./api";
+import {
+    type ChapterSummary,
+    downloadChapter,
+    loadProgress,
+    type MangaSummary,
+    type ReadProgress,
+    saveProgress,
+} from "./api";
 
 const SAVE_DELAY_MS = 1000;
 
 export class Reader {
-    /** The chapter that's open, or null. */
-    chapterId = $state<string | null>(null);
+    /** What's open, or null. */
+    manga = $state<MangaSummary | null>(null);
+    chapter = $state<ChapterSummary | null>(null);
     /** The current page, counting from 0. */
     page = $state(0);
     loading = $state(false);
@@ -50,7 +58,7 @@ export class Reader {
     }
 
     /** Opens a chapter where you left off. Failures end up in `error`. */
-    async open(chapterId: string) {
+    async open(manga: MangaSummary, chapter: ChapterSummary) {
         const request = ++this.#request;
 
         this.loading = true;
@@ -61,13 +69,14 @@ export class Reader {
             // Finish saving first, in case it's this same chapter being reopened.
             await this.flush();
 
-            const paths = await downloadChapter(chapterId);
-            const progress = await this.#loadProgress(chapterId);
+            const paths = await downloadChapter(manga, chapter);
+            const progress = await this.#loadProgress(chapter.id);
 
             // Another chapter was opened while this one was loading.
             if (request !== this.#request) return;
 
-            this.chapterId = chapterId;
+            this.manga = manga;
+            this.chapter = chapter;
             // A different total means the chapter changed, so start over.
             this.page = progress?.total === paths.length ? progress.page : 0;
             this.#paths = paths;
@@ -112,17 +121,18 @@ export class Reader {
     }
 
     #clear() {
-        this.chapterId = null;
+        this.manga = null;
+        this.chapter = null;
         this.#paths = [];
         this.page = 0;
     }
 
     // Saves once you stop turning pages. Each new turn restarts the wait.
     #saveSoon() {
-        if (this.chapterId === null) return;
+        if (this.chapter === null) return;
 
         // Copied now, because another chapter may be open by the time it runs.
-        const chapterId = this.chapterId;
+        const chapterId = this.chapter.id;
         const progress: ReadProgress = {page: this.page, total: this.total};
 
         const run = async () => {

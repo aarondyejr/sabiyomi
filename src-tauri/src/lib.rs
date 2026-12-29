@@ -10,9 +10,10 @@ use tauri::{Manager, State};
 #[tauri::command]
 async fn download_chapter(
     state: State<'_, AppState>,
-    chapter_id: String,
+    manga: MangaSummary,
+    chapter: ChapterSummary,
 ) -> Result<Vec<PathBuf>, String> {
-    download::download_chapter(&state.core, &state.library, &chapter_id)
+    download::download_chapter(&state.core, &state.library, &manga, &chapter)
         .await
         .map_err(|e| e.to_string())
 }

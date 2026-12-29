@@ -75,15 +75,18 @@
         {#if error}<p class="text-red-400">{error}</p>{/if}
 
         {#if manga}
+            {@const picked = manga}
             <button class="underline" onclick={() => (manga = null)}>Results</button>
-            <h2>{manga.title}: {chapters.length} chapters</h2>
+            <h2>{picked.title}: {chapters.length} chapters</h2>
+            <p>{picked.authors.join(", ") || "Unknown author"} ({picked.status})</p>
+            <p>{picked.description ?? "No description"}</p>
             <ul>
                 {#each chapters as chapter (chapter.id)}
                     <li>
                         <button
                                 class="underline disabled:no-underline disabled:opacity-50"
                                 disabled={!chapter.readable}
-                                onclick={() => reader.open(chapter.id)}
+                                onclick={() => reader.open(picked, chapter)}
                         >
                             {label(chapter)} ({chapter.pageCount} pages)
                         </button>

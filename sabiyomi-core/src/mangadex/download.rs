@@ -14,6 +14,7 @@ use tokio::{
 use crate::{
     error::{CoreError, Result},
     library::{Library, SavedChapter},
+    manga::{ChapterSummary, MangaSummary},
     mangadex::{client::Core, responses::ReportPayload},
 };
 
@@ -58,8 +59,11 @@ pub async fn write_atomic(bytes: &[u8], path: &Path) -> Result<()> {
 pub async fn download_chapter(
     core: &Core,
     library: &Library,
-    chapter_id: &str,
+    manga: &MangaSummary,
+    chapter: &ChapterSummary,
 ) -> Result<Vec<PathBuf>> {
+    let chapter_id = &chapter.id;
+
     let chapter_folder = library.get_chapter_folder(chapter_id);
 
     if let Some(chapter) = library.load_chapter(chapter_id).await? {
@@ -104,7 +108,10 @@ pub async fn download_chapter(
         pages: local_names,
     };
 
-    library.save_chapter(chapter_id, &saved_chapter).await?;
+    library.save_manga(manga).await?;
+    library
+        .save_chapter(&manga.id, chapter, &saved_chapter)
+        .await?;
 
     Ok(paths)
 }
