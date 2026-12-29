@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, SqlitePool};
 
 use crate::{db::open, error::Result};
@@ -14,7 +15,7 @@ pub struct SavedChapter {
     pub pages: Vec<String>,
 }
 
-#[derive(Debug, FromRow)]
+#[derive(Debug, FromRow, Serialize, Deserialize)]
 pub struct ReadProgress {
     pub page: i64,
     pub total: i64,
