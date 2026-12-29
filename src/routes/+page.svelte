@@ -13,6 +13,11 @@
 
     async function openChapter(event: SubmitEvent) {
         event.preventDefault();
+
+        if (document.activeElement instanceof HTMLElement) {
+            document.activeElement.blur()
+        }
+
         loading = true;
         error = "";
         pages = [];
@@ -27,7 +32,37 @@
             loading = false;
         }
     }
+
+    function nextPage() {
+        if (page >= pages.length - 1) return;
+
+        page++;
+    }
+
+    function previousPage() {
+        if (page <= 0) return;
+
+        page--;
+    }
+
+    function handleKey(event: KeyboardEvent) {
+        if (event.target instanceof HTMLInputElement) return
+
+        switch (event.key) {
+            case "ArrowLeft": {
+                previousPage();
+                break;
+            }
+            case "ArrowRight": {
+                nextPage();
+                break;
+            }
+        }
+    }
+
 </script>
+
+<svelte:window onkeydown={handleKey}/>
 
 <main class="mx-auto flex min-h-screen max-w-3xl flex-col gap-4 p-6">
     <h1 class="text-2xl font-bold">Sabiyomi</h1>
@@ -55,11 +90,11 @@
         />
 
         <div class="flex items-center justify-center gap-4">
-            <button class={button} disabled={page === 0} onclick={() => page--}>
+            <button class={button} disabled={page <= 0} onclick={previousPage}>
                 Previous
             </button>
             <p>{page + 1} / {pages.length}</p>
-            <button class={button} disabled={page >= pages.length - 1} onclick={() => page++}>
+            <button class={button} disabled={page >= pages.length - 1} onclick={nextPage}>
                 Next
             </button>
         </div>
