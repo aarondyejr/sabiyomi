@@ -3,7 +3,11 @@ use std::{collections::HashMap, path::PathBuf};
 use sabiyomi_core::{
     library::{LastRead, Library, ReadProgress},
     manga::{ChapterSummary, MangaSummary},
-    mangadex::{client::Core, cover, download},
+    mangadex::{
+        client::Core,
+        cover::{self, CoverSize},
+        download,
+    },
 };
 use serde::Serialize;
 use tauri::{Manager, State, ipc::Channel};
@@ -77,8 +81,9 @@ async fn download_chapter(
 async fn download_cover(
     state: State<'_, AppState>,
     manga: MangaSummary,
+    size: CoverSize,
 ) -> Result<Option<PathBuf>, String> {
-    cover::download_cover(&state.core, &state.library, &manga)
+    cover::download_cover(&state.core, &state.library, &manga, size)
         .await
         .map_err(|e| e.to_string())
 }

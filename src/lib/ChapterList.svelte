@@ -21,6 +21,12 @@
 
     const {manga, chapters, reading, offline}: ChapterListProps = $props();
 
+    const firstNumber = $derived(
+        chapters.map((chapter) => chapter.chapterNumber).find((number) => number !== null)
+    );
+    // 2 or more, because some manga start at 0, or at 1.1.
+    const missingStart = $derived(!offline && Number(firstNumber) >= 2);
+
     let progress = $state<Record<string, ReadProgress>>({});
     // Undefined until loaded.
     let upNext = $state<ContinueReading | null | undefined>();
@@ -114,6 +120,13 @@
         </span>
     </button>
 {/snippet}
+
+{#if missingStart}
+    <p class="mb-4 max-w-prose text-sm text-on-surface-variant">
+        MangaDex doesn't have anything before chapter {firstNumber} in English. The description may link
+        to an official release.
+    </p>
+{/if}
 
 <ul class="divide-y divide-outline-variant border-y border-outline-variant">
     {#each grouped as {main, others} (main.id)}

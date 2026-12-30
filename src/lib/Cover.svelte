@@ -1,21 +1,22 @@
 <script lang="ts">
     import {Icon} from "sv5ui";
-    import {getCover, type MangaSummary} from "./api.ts";
+    import {type CoverSize, getCover, type MangaSummary} from "./api.ts";
 
     interface CoverProps {
         manga: MangaSummary
+        size?: CoverSize
     }
 
-    const {manga}: CoverProps = $props()
+    const {manga, size}: CoverProps = $props()
 </script>
 
 {#snippet noCover()}
     <div class="flex size-full items-center justify-center text-on-surface-variant/50">
-        <Icon name="lucide:book-open" size={40}/>
+        <Icon class="max-w-1/2" name="lucide:book-open" size={40}/>
     </div>
 {/snippet}
 
-{#await getCover(manga)}
+{#await getCover(manga, size)}
     <div class="size-full animate-pulse bg-surface-container-highest"></div>
 {:then src}
     {#if src}

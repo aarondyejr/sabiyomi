@@ -7,6 +7,7 @@
         listLibraryChapters,
         type MangaSummary
     } from "../../../lib/api.ts";
+    import {parseDescription} from "../../../lib/description.ts";
     import {Badge} from "sv5ui";
     import ChapterList from "../../../lib/ChapterList.svelte";
     import Cover from "../../../lib/Cover.svelte";
@@ -47,7 +48,11 @@
                     <Badge variant="soft" color="secondary" class="mt-5 capitalize lg:mt-6" size="lg"
                            label={manga.status}/>
                     {#if manga.description}
-                        <p class="mt-6 max-w-prose leading-relaxed whitespace-pre-line lg:mt-8 lg:text-lg">{manga.description}</p>
+                        <div class="mt-6 max-w-prose space-y-4 leading-relaxed wrap-anywhere whitespace-pre-line lg:mt-8 lg:text-lg">
+                            {#each parseDescription(manga.description) as paragraph, i (i)}
+                                <p>{#each paragraph as {text, href}, j (j)}{#if href}<a class="underline underline-offset-4 hover:text-primary" {href} rel="noreferrer" target="_blank">{text}</a>{:else}{text}{/if}{/each}</p>
+                            {/each}
+                        </div>
                     {/if}
                 </div>
             </section>

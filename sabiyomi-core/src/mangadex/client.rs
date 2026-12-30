@@ -11,6 +11,9 @@ use crate::{
     },
 };
 
+/// The most that MangaDex gives in one request.
+const MAX_CHAPTERS: u32 = 500;
+
 pub struct FetchedPage {
     pub bytes: Vec<u8>,
     pub cached: bool,
@@ -108,30 +111,43 @@ impl Core {
         Ok(result.data.into_summary(preferred_lang))
     }
 
+    /// Every chapter in one language, or just the first `limit`.
     pub async fn fetch_chapters(
         &self,
         manga_id: &str,
         lang: &str,
         limit: Option<u32>,
     ) -> Result<Vec<ChapterSummary>> {
-        let limit = limit.unwrap_or(500);
+        let mut chapters = Vec::new();
 
-        let results = self
-            .client
-            .get(format!("{}/manga/{}/feed", self.base_url, manga_id))
-            .query(&[
-                ("translatedLanguage[]", lang),
-                ("limit", &limit.to_string()),
-                ("order[chapter]", "asc"),
-                ("includes[]", "scanlation_group"),
-            ])
-            .send()
-            .await?
-            .error_for_status()?
-            .json::<FeedResponse>()
-            .await?;
+        loop {
+            let offset = chapters.len() as u32;
+            let batch = limit.map_or(MAX_CHAPTERS, |limit| (limit - offset).min(MAX_CHAPTERS));
 
-        Ok(results.into_summaries())
+            let results = self
+                .client
+                .get(format!("{}/manga/{}/feed", self.base_url, manga_id))
+                .query(&[
+                    ("translatedLanguage[]", lang),
+                    ("limit", &batch.to_string()),
+                    ("offset", &offset.to_string()),
+                    ("order[chapter]", "asc"),
+                    ("includes[]", "scanlation_group"),
+                ])
+                .send()
+                .await?
+                .error_for_status()?
+                .json::<FeedResponse>()
+                .await?;
+
+            let wanted = limit.unwrap_or(results.total).min(results.total);
+            let was_empty = results.data.is_empty();
+            chapters.extend(results.into_summaries());
+
+            if was_empty || chapters.len() as u32 >= wanted {
+                return Ok(chapters);
+            }
+        }
     }
 
     pub async fn report_server(&self, report: ReportPayload) -> Result<()> {
@@ -261,5 +277,62 @@ mod tests {
         core.base_url = api.uri();
 
         assert!(core.fetch_chapters("manga-1", "en", None).await.is_ok());
+    }
+
+    fn feed(ids: std::ops::Range<u32>, total: u32) -> ResponseTemplate {
+        let data: Vec<_> = ids
+            .map(|id| {
+                json!({
+                    "id": id.to_string(),
+                    "attributes": {
+                        "volume": null, "chapter": id.to_string(), "title": null, "pages": 1,
+                        "translatedLanguage": "en", "externalUrl": null, "isUnavailable": false,
+                    },
+                    "relationships": [],
+                })
+            })
+            .collect();
+
+        ResponseTemplate::new(200).set_body_json(json!({ "data": data, "total": total }))
+    }
+
+    #[tokio::test]
+    async fn long_manga_take_several_requests() {
+        let api = MockServer::start().await;
+        for (offset, ids) in [("0", 0..500), ("500", 500..1000), ("1000", 1000..1003)] {
+            Mock::given(path("/manga/manga-1/feed"))
+                .and(query_param("limit", "500"))
+                .and(query_param("offset", offset))
+                .respond_with(feed(ids, 1003))
+                .expect(1)
+                .mount(&api)
+                .await;
+        }
+
+        let mut core = Core::new().unwrap();
+        core.base_url = api.uri();
+
+        let chapters = core.fetch_chapters("manga-1", "en", None).await.unwrap();
+
+        assert_eq!(chapters.len(), 1003);
+        assert_eq!(chapters[1002].id, "1002");
+    }
+
+    #[tokio::test]
+    async fn stops_at_the_limit() {
+        let api = MockServer::start().await;
+        Mock::given(path("/manga/manga-1/feed"))
+            .and(query_param("limit", "2"))
+            .respond_with(feed(0..2, 1003))
+            .expect(1)
+            .mount(&api)
+            .await;
+
+        let mut core = Core::new().unwrap();
+        core.base_url = api.uri();
+
+        let chapters = core.fetch_chapters("manga-1", "en", Some(2)).await.unwrap();
+
+        assert_eq!(chapters.len(), 2);
     }
 }

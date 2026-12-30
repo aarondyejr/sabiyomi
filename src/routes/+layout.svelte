@@ -4,6 +4,8 @@
     import {addCollection} from '@iconify/svelte'
 
     import {Button, Header, Input} from 'sv5ui';
+    import Cover from "../lib/Cover.svelte";
+    import {summarize} from "../lib/description.ts";
     import {Suggestions} from "../lib/search.svelte.ts";
     import {goto} from "$app/navigation";
     import {page} from "$app/state";
@@ -39,12 +41,16 @@
     {/snippet}
 
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-    <form class="relative w-56 transition-[width] duration-200 ease-out focus-within:w-[min(32rem,55vw)] motion-reduce:transition-none"
+    <form class="relative w-56 transition-[width] duration-200 ease-out focus-within:w-[min(40rem,55vw)] motion-reduce:transition-none"
           onfocusin={() => menuOpen = true}
           onfocusout={(e) => {
               if (!e.currentTarget.contains(e.relatedTarget as Node | null)) menuOpen = false
           }} oninput={() => menuOpen = true} onkeydown={(e) => {
-              if (e.key === "Escape") menuOpen = false
+              if (e.key === "Escape") {
+                  menuOpen = false
+                  suggestions.clear();
+                  (document.activeElement as HTMLElement | null)?.blur()
+              }
           }} onsubmit={(event: SubmitEvent & { currentTarget: HTMLFormElement }) => {
         event.preventDefault()
 
@@ -67,11 +73,12 @@
                leadingIcon="lucide:search"
                name="search"
                placeholder="Search MangaDex"
+               spellcheck="false"
                ui={{base: "focus:ring-1 focus:ring-outline"}}
                variant="soft"/>
 
         {#if menuOpen && suggestions.results.length > 0}
-            <div class="absolute inset-x-0 top-full mt-2 overflow-hidden rounded-md bg-surface-container-high shadow-xl shadow-black/50 ring ring-outline-variant">
+            <div class="absolute inset-x-0 top-full mt-2 max-h-[calc(100dvh-5rem)] overflow-y-auto rounded-md bg-surface-container-high shadow-xl shadow-black/50 ring ring-outline-variant">
                 <ul class="py-1">
                     {#each suggestions.results as result (result.id)}
                         <li>
@@ -79,16 +86,27 @@
                                  menuOpen = false
                                  suggestions.clear()
                             }}
-                               class="block px-3 py-2 hover:bg-surface-container-highest focus-visible:bg-surface-container-highest focus-visible:outline-none"
+                               class="flex gap-4 px-4 py-3 hover:bg-surface-container-highest focus-visible:bg-surface-container-highest focus-visible:outline-none"
                                href={`/manga/${result.id}`}>
-                                <span class="block truncate text-sm font-bold">{result.title}</span>
-                                <span class="block truncate text-xs text-on-surface-variant">{result.authors.join(', ')}</span>
+                                <span class="block aspect-5/7 w-16 shrink-0 self-start overflow-hidden rounded-xs bg-surface-container">
+                                    <Cover manga={result} size="small"/>
+                                </span>
+                                <span class="min-w-0 flex-1">
+                                    <span class="flex items-baseline gap-3">
+                                        <span class="min-w-0 flex-1 truncate font-bold">{result.title}</span>
+                                        <span class="shrink-0 text-xs text-on-surface-variant capitalize">{result.status}</span>
+                                    </span>
+                                    <span class="block truncate text-sm text-on-surface-variant">{result.authors.join(', ')}</span>
+                                    {#if result.description}
+                                        <span class="mt-1.5 line-clamp-2 text-xs leading-relaxed text-on-surface-variant">{summarize(result.description)}</span>
+                                    {/if}
+                                </span>
                             </a>
                         </li>
                     {/each}
                 </ul>
                 <button type="submit"
-                        class="flex w-full cursor-pointer items-center justify-between border-t border-outline-variant px-3 py-2.5 text-left text-sm text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface">
+                        class="flex w-full cursor-pointer items-center justify-between border-t border-outline-variant px-4 py-3 text-left text-sm text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface">
                     See all results
                 </button>
             </div>

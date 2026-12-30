@@ -21,6 +21,8 @@ export type ChapterSummary = {
     externalUrl: string | null;
 };
 
+export type CoverSize = "small" | "medium";
+
 export type DownloadedPage = {
     path: string;
     total: number;
@@ -81,8 +83,11 @@ export function downloadChapter(
 }
 
 /** Downloads the cover the first time. Null if the manga has none. */
-export async function getCover(manga: MangaSummary): Promise<string | null> {
-    const path = await invoke<string | null>("download_cover", {manga});
+export async function getCover(
+    manga: MangaSummary,
+    size: CoverSize = "medium",
+): Promise<string | null> {
+    const path = await invoke<string | null>("download_cover", {manga, size});
     return path && convertFileSrc(path);
 }
 
