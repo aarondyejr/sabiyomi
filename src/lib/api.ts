@@ -21,6 +21,19 @@ export type ChapterSummary = {
     externalUrl: string | null;
 };
 
+export type SearchResults = {
+    manga: MangaSummary[];
+    /** How many there are in all, not just in these. */
+    total: number;
+};
+
+// TODO: review changes (new type)
+export type ChapterBatch = {
+    chapters: ChapterSummary[];
+    /** How many there are in all, not just in this batch. */
+    total: number;
+};
+
 export type CoverSize = "small" | "medium";
 
 export type DownloadedPage = {
@@ -45,13 +58,24 @@ export type LastRead = {
 
 export function searchManga(
     title: string,
-    options: { preferredLang?: string; limit?: number } = {},
-): Promise<MangaSummary[]> {
+    options: { preferredLang?: string; limit?: number; offset?: number } = {},
+): Promise<SearchResults> {
     return invoke("search_manga", {title, ...options});
 }
 
 export function fetchChapters(mangaId: string, lang = "en"): Promise<ChapterSummary[]> {
     return invoke("fetch_chapters", {mangaId, lang});
+}
+
+// TODO: review changes (new command)
+/** One part of the list, in reading order. MangaDex gives at most 500 at once. */
+export function fetchChapterBatch(
+    mangaId: string,
+    limit: number,
+    offset: number,
+    lang = "en",
+): Promise<ChapterBatch> {
+    return invoke("fetch_chapter_batch", {mangaId, lang, limit, offset});
 }
 
 /** Every manga with at least one downloaded chapter, by title. */

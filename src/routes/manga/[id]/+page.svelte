@@ -1,36 +1,29 @@
 <script lang="ts">
     import {page} from "$app/state";
-    import {
-        type ChapterSummary,
-        fetchChapters,
-        getManga,
-        listLibraryChapters,
-        type MangaSummary
-    } from "../../../lib/api.ts";
+    import {getManga} from "../../../lib/api.ts";
+    import {ChapterFeed} from "../../../lib/chapter-feed.svelte.ts";
     import {parseDescription} from "../../../lib/description.ts";
     import {Badge} from "sv5ui";
     import ChapterList from "../../../lib/ChapterList.svelte";
     import Cover from "../../../lib/Cover.svelte";
     import ReaderView from "../../../lib/ReaderView.svelte";
 
-
     // $derived, because the page is reused between manga.
     const id = $derived(page.params.id ?? "");
     const openChapterId = $derived(page.url.searchParams.get('chapter') ?? "")
+    // TODO: review changes (fix 2: chapters load at the same time as the details, not after)
+    const feed = new ChapterFeed();
+
+    $effect(() => {
+        feed.load(id);
+    });
+
+    const openChapter = $derived(feed.chapters.find((chapter) => chapter.id === openChapterId));
     const startFinished = $derived(page.url.searchParams.has("finished"))
 </script>
 
 {#snippet heading()}
     <h2 class="mb-4 flex min-h-10 items-center text-2xl font-black">Chapters</h2>
-{/snippet}
-
-{#snippet chapterList(manga: MangaSummary, chapters: ChapterSummary[], offline: boolean)}
-    {const openChapter = $derived(chapters.find((c) => c.id === openChapterId))}
-    {#if openChapter}
-        <ReaderView {manga} chapter={openChapter} chapters={chapters} {startFinished}/>
-    {/if}
-
-    <ChapterList {manga} {chapters} reading={openChapter !== undefined} {offline}/>
 {/snippet}
 
 <div class="mx-auto max-w-[120rem] px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
@@ -57,34 +50,42 @@
                 </div>
             </section>
             <section class="min-w-0">
-                {#await fetchChapters(id)}
+                <!-- TODO: review changes (shows whatever has loaded so far) -->
+                {#if feed.offline && feed.chapters.length > 0}
+                    <p class="mb-4 text-sm text-on-surface-variant">
+                        Couldn't reach MangaDex. Showing your downloaded chapters.
+                    </p>
+                {/if}
+
+                {#if feed.chapters.length > 0}
+                    <ChapterList {manga} chapters={feed.chapters} loading={feed.loading} offline={feed.offline}
+                                 openChapterId={openChapter?.id ?? ""}/>
+                    {#if feed.error}
+                        <p class="mt-4 text-sm text-error">Couldn't load the rest of the chapters: {feed.error}</p>
+                    {/if}
+                {:else}
                     {@render heading()}
-                    <p class="text-on-surface-variant">Loading...</p>
-                {:then chapters}
-                    {#if chapters.length > 0}
-                        {@render chapterList(manga, chapters, false)}
+                    {#if feed.loading}
+                        <div aria-label="Loading chapters" role="status">
+                            {#each {length: 8}, i (i)}
+                                <div class="h-18 animate-pulse border-t border-outline-variant bg-surface-container/50"></div>
+                            {/each}
+                        </div>
+                    {:else if feed.error}
+                        <p class="text-error">{feed.error}</p>
+                    {:else if feed.offline}
+                        <p class="text-on-surface-variant">
+                            Couldn't reach MangaDex, and you haven't downloaded any chapters of this manga.
+                        </p>
                     {:else}
-                        {@render heading()}
                         <p class="text-on-surface-variant">No English chapters yet.</p>
                     {/if}
-                {:catch}
-                    {#await listLibraryChapters(id) then downloaded}
-                        {#if downloaded.length > 0}
-                            <p class="mb-4 text-sm text-on-surface-variant">
-                                Couldn't reach MangaDex. Showing your downloaded chapters.
-                            </p>
-                            {@render chapterList(manga, downloaded, true)}
-                        {:else}
-                            {@render heading()}
-                            <p class="text-on-surface-variant">
-                                Couldn't reach MangaDex, and you haven't downloaded any chapters of this manga.
-                            </p>
-                        {/if}
-                    {:catch error}
-                        {@render heading()}
-                        <p class="text-error">{error}</p>
-                    {/await}
-                {/await}
+                {/if}
+
+                <!-- The end screen needs the full list to know what's next. -->
+                {#if openChapter && !(startFinished && feed.loading)}
+                    <ReaderView {manga} chapter={openChapter} chapters={feed.chapters} {startFinished}/>
+                {/if}
             </section>
         {:catch error}
             <p class="text-error">{error}</p>

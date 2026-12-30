@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::manga::{ChapterSummary, MangaSummary};
+use crate::manga::{ChapterSummary, MangaSummary, SearchResults};
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -33,6 +33,7 @@ pub struct ReportPayload {
 #[serde(rename_all = "camelCase")]
 pub struct SearchResponse {
     pub data: Vec<MangaResponse>,
+    pub total: u32,
 }
 
 #[derive(Debug, Deserialize)]
@@ -176,11 +177,15 @@ impl MangaResponse {
 }
 
 impl SearchResponse {
-    pub fn into_summaries(self, preferred_lang: Option<&str>) -> Vec<MangaSummary> {
-        self.data
-            .into_iter()
-            .map(|m| m.into_summary(preferred_lang))
-            .collect()
+    pub fn into_results(self, preferred_lang: Option<&str>) -> SearchResults {
+        SearchResults {
+            manga: self
+                .data
+                .into_iter()
+                .map(|m| m.into_summary(preferred_lang))
+                .collect(),
+            total: self.total,
+        }
     }
 }
 

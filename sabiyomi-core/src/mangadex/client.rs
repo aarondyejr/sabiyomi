@@ -5,7 +5,7 @@ use url::Url;
 
 use crate::{
     error::Result,
-    manga::{ChapterSummary, MangaSummary},
+    manga::{ChapterBatch, ChapterSummary, MangaSummary, SearchResults},
     mangadex::responses::{
         ChapterResponse, FeedResponse, ReportPayload, SearchResponse, SingleMangaResponse,
     },
@@ -71,8 +71,10 @@ impl Core {
         title: &str,
         preferred_lang: Option<&str>,
         limit: Option<u32>,
-    ) -> Result<Vec<MangaSummary>> {
+        offset: Option<u32>,
+    ) -> Result<SearchResults> {
         let limit = limit.unwrap_or(5);
+        let offset = offset.unwrap_or(0);
 
         let results = self
             .client
@@ -80,6 +82,7 @@ impl Core {
             .query(&[
                 ("title", title),
                 ("limit", &limit.to_string()),
+                ("offset", &offset.to_string()),
                 ("includes[]", "author"),
                 ("includes[]", "cover_art"),
                 ("order[relevance]", "desc"),
@@ -90,7 +93,7 @@ impl Core {
             .json::<SearchResponse>()
             .await?;
 
-        Ok(results.into_summaries(preferred_lang))
+        Ok(results.into_results(preferred_lang))
     }
 
     pub async fn fetch_manga(
@@ -111,6 +114,7 @@ impl Core {
         Ok(result.data.into_summary(preferred_lang))
     }
 
+    // TODO: review changes (now loops over fetch_chapter_batch)
     /// Every chapter in one language, or just the first `limit`.
     pub async fn fetch_chapters(
         &self,
@@ -122,32 +126,53 @@ impl Core {
 
         loop {
             let offset = chapters.len() as u32;
-            let batch = limit.map_or(MAX_CHAPTERS, |limit| (limit - offset).min(MAX_CHAPTERS));
+            let size = limit.map_or(MAX_CHAPTERS, |limit| (limit - offset).min(MAX_CHAPTERS));
 
-            let results = self
-                .client
-                .get(format!("{}/manga/{}/feed", self.base_url, manga_id))
-                .query(&[
-                    ("translatedLanguage[]", lang),
-                    ("limit", &batch.to_string()),
-                    ("offset", &offset.to_string()),
-                    ("order[chapter]", "asc"),
-                    ("includes[]", "scanlation_group"),
-                ])
-                .send()
-                .await?
-                .error_for_status()?
-                .json::<FeedResponse>()
+            let batch = self
+                .fetch_chapter_batch(manga_id, lang, size, offset)
                 .await?;
 
-            let wanted = limit.unwrap_or(results.total).min(results.total);
-            let was_empty = results.data.is_empty();
-            chapters.extend(results.into_summaries());
+            let wanted = limit.unwrap_or(batch.total).min(batch.total);
+            let was_empty = batch.chapters.is_empty();
+            chapters.extend(batch.chapters);
 
             if was_empty || chapters.len() as u32 >= wanted {
                 return Ok(chapters);
             }
         }
+    }
+
+    // TODO: review changes (the request itself, moved out of fetch_chapters)
+    /// One part of the list, to show some before the rest has loaded.
+    pub async fn fetch_chapter_batch(
+        &self,
+        manga_id: &str,
+        lang: &str,
+        limit: u32,
+        offset: u32,
+    ) -> Result<ChapterBatch> {
+        let results = self
+            .client
+            .get(format!("{}/manga/{}/feed", self.base_url, manga_id))
+            .query(&[
+                ("translatedLanguage[]", lang),
+                ("limit", &limit.min(MAX_CHAPTERS).to_string()),
+                ("offset", &offset.to_string()),
+                ("order[chapter]", "asc"),
+                // Keeps versions of a chapter in the same order between batches.
+                ("order[createdAt]", "asc"),
+                ("includes[]", "scanlation_group"),
+            ])
+            .send()
+            .await?
+            .error_for_status()?
+            .json::<FeedResponse>()
+            .await?;
+
+        Ok(ChapterBatch {
+            total: results.total,
+            chapters: results.into_summaries(),
+        })
     }
 
     pub async fn report_server(&self, report: ReportPayload) -> Result<()> {
@@ -201,16 +226,25 @@ mod tests {
         Mock::given(path("/manga"))
             .and(query_param("title", "Spice & Wolf"))
             .and(query_param("order[relevance]", "desc"))
+            .and(query_param("limit", "30"))
+            .and(query_param("offset", "60"))
             .and(query_param("includes[]", "author"))
             .and(query_param("includes[]", "cover_art"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": [] })))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(json!({ "data": [], "total": 62 })),
+            )
             .mount(&api)
             .await;
 
         let mut core = Core::new().unwrap();
         core.base_url = api.uri();
 
-        assert!(core.search_manga("Spice & Wolf", None, None).await.is_ok());
+        let results = core
+            .search_manga("Spice & Wolf", None, Some(30), Some(60))
+            .await
+            .unwrap();
+
+        assert_eq!(results.total, 62);
     }
 
     #[tokio::test]

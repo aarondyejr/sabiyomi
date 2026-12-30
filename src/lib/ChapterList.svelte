@@ -8,6 +8,7 @@
         type ReadProgress,
     } from "./api.ts";
     import {type ContinueReading, findContinueReading, isFinished} from "./continue-reading.ts";
+    import Pages from "./Pages.svelte";
     import {groupChapters} from "./group-chapters.ts";
     import {goto} from "$app/navigation";
     import {SvelteSet} from "svelte/reactivity";
@@ -15,11 +16,14 @@
     interface ChapterListProps {
         manga: MangaSummary
         chapters: ChapterSummary[]
-        reading: boolean
+        /** Empty when the reader is closed. */
+        openChapterId: string
         offline: boolean
+        /** True while more are on their way. */
+        loading: boolean
     }
 
-    const {manga, chapters, reading, offline}: ChapterListProps = $props();
+    const {manga, chapters, openChapterId, offline, loading}: ChapterListProps = $props();
 
     const firstNumber = $derived(
         chapters.map((chapter) => chapter.chapterNumber).find((number) => number !== null)
@@ -40,24 +44,67 @@
     const anyDoubles = $derived(grouped.some(({others}) => others.length > 0));
     const first = $derived(grouped.find(({main}) => main.readable)?.main);
 
+    const PER_PAGE = 50;
+    let page = $state(1);
+    const onPage = $derived(grouped.slice((page - 1) * PER_PAGE, page * PER_PAGE));
+
+    let list = $state<HTMLElement>();
+    let lastOpened = "";
+    let positioned = false;
+
     // Loads again when the reader closes.
     $effect(() => {
-        if (!reading) load(manga.id, chapters);
+        if (openChapterId) lastOpened = openChapterId;
+        else load(manga.id, chapters, loading);
     });
 
-    async function load(mangaId: string, chapters: ChapterSummary[]) {
+    // TODO: review changes (now says if it found the chapter)
+    /** False if the chapter isn't in the list, or not yet. */
+    function showPageWith(chapterId: string): boolean {
+        const index = grouped.findIndex(({main, others}) =>
+            [main, ...others].some((chapter) => chapter.id === chapterId)
+        );
+        if (index < 0) return false;
+
+        page = Math.floor(index / PER_PAGE) + 1;
+        return true;
+    }
+
+    function changePage(number: number) {
+        page = number;
+        positioned = true;
+        list?.scrollIntoView();
+    }
+
+    // TODO: review changes (runs again as chapters arrive, so it handles a list that is still growing)
+    let request = 0;
+
+    async function load(mangaId: string, chapters: ChapterSummary[], loading: boolean) {
+        const current = ++request;
+
         try {
             const [all, lastRead] = await Promise.all([
                 listProgress(chapters.map((chapter) => chapter.id)),
                 listLastRead().then((list) => list.find((one) => one.mangaId === mangaId)),
             ]);
             const next = lastRead ? await findContinueReading(lastRead, chapters) : null;
+            if (current !== request) return;
+
+            const lastChapter = chapters.find((chapter) => chapter.id === lastRead?.chapterId);
 
             progress = all;
             started = lastRead !== undefined;
-            favoriteGroups = chapters.find((chapter) => chapter.id === lastRead?.chapterId)?.groups ?? [];
-            caughtUp = !next && chapters.some((chapter) => chapter.id === lastRead?.chapterId);
-            upNext = next;
+            favoriteGroups = lastChapter?.groups ?? [];
+            caughtUp = !loading && !next && lastChapter !== undefined;
+            // Your group's version, or anything at all, could still be on its way.
+            if (!loading || !started || (next && !next.pickGroup)) upNext = next;
+
+            if (lastOpened) {
+                if (showPageWith(lastOpened) || !loading) lastOpened = "";
+                positioned = true;
+            } else if (!positioned && lastRead) {
+                positioned = showPageWith(next?.chapterId ?? lastRead.chapterId);
+            }
         } catch (e) {
             console.error("Couldn't load what you've read:", e);
         }
@@ -81,7 +128,7 @@
     }
 </script>
 
-<div class="mb-4 flex min-h-10 items-center justify-between gap-4">
+<div bind:this={list} class="mb-4 flex min-h-10 scroll-mt-24 items-center justify-between gap-4">
     <h2 class="text-2xl font-black">Chapters</h2>
 
     {#if upNext}
@@ -128,8 +175,12 @@
     </p>
 {/if}
 
+<div class="not-empty:mb-4">
+    <Pages label={loading ? "chapters so far" : "chapters"} onchange={changePage} {page} perPage={PER_PAGE} total={grouped.length}/>
+</div>
+
 <ul class="divide-y divide-outline-variant border-y border-outline-variant">
-    {#each grouped as {main, others} (main.id)}
+    {#each onPage as {main, others} (main.id)}
         <!-- main can change, so the key covers every version. -->
         {const key = $derived([main, ...others].map((chapter) => chapter.id).sort()[0])}
         {const isExpanded = $derived(expanded.has(key))}
@@ -161,3 +212,7 @@
         </li>
     {/each}
 </ul>
+
+<div class="mt-6">
+    <Pages onchange={changePage} {page} perPage={PER_PAGE} total={grouped.length}/>
+</div>

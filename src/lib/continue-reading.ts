@@ -8,6 +8,8 @@ import {
 import {findNextChapter, type NearbyChapter} from "./next-chapter";
 
 export type ContinueReading = {
+    /** The chapter that `href` opens. */
+    chapterId: string;
     chapterNumber: string | null;
     /** Null if you haven't started it. */
     page: number | null;
@@ -37,7 +39,14 @@ export async function findContinueReading(
 
     if (!isFinished(lastRead)) {
         const {chapterNumber} = current;
-        return {chapterNumber, page, total, pickGroup: false, href: readerLink(mangaId, chapterId)};
+        return {
+            chapterId,
+            chapterNumber,
+            page,
+            total,
+            pickGroup: false,
+            href: readerLink(mangaId, chapterId),
+        };
     }
 
     const next = chapters
@@ -46,6 +55,7 @@ export async function findContinueReading(
     if (!next) return null;
 
     return {
+        chapterId: next.sameGroup?.id ?? chapterId,
         chapterNumber: next.chapterNumber,
         page: null,
         total: null,

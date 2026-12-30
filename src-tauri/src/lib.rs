@@ -2,7 +2,7 @@ use std::{collections::HashMap, path::PathBuf};
 
 use sabiyomi_core::{
     library::{LastRead, Library, ReadProgress},
-    manga::{ChapterSummary, MangaSummary},
+    manga::{ChapterBatch, ChapterSummary, MangaSummary, SearchResults},
     mangadex::{
         client::Core,
         cover::{self, CoverSize},
@@ -94,10 +94,11 @@ async fn search_manga(
     title: String,
     preferred_lang: Option<String>,
     limit: Option<u32>,
-) -> Result<Vec<MangaSummary>, String> {
+    offset: Option<u32>,
+) -> Result<SearchResults, String> {
     state
         .core
-        .search_manga(&title, preferred_lang.as_deref(), limit)
+        .search_manga(&title, preferred_lang.as_deref(), limit, offset)
         .await
         .map_err(|e| e.to_string())
 }
@@ -148,6 +149,22 @@ async fn save_progress(
         .map_err(|e| e.to_string())
 }
 
+// TODO: review changes (new command)
+#[tauri::command]
+async fn fetch_chapter_batch(
+    state: State<'_, AppState>,
+    manga_id: String,
+    lang: String,
+    limit: u32,
+    offset: u32,
+) -> Result<ChapterBatch, String> {
+    state
+        .core
+        .fetch_chapter_batch(&manga_id, &lang, limit, offset)
+        .await
+        .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 async fn fetch_chapters(
     state: State<'_, AppState>,
@@ -190,6 +207,7 @@ pub fn run() {
             save_progress,
             search_manga,
             fetch_chapters,
+            fetch_chapter_batch,
             list_library,
             list_library_chapters,
             get_manga,

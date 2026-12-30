@@ -12,6 +12,20 @@ pub struct MangaSummary {
     pub authors: Vec<String>,
 }
 
+#[derive(Debug, Serialize)]
+pub struct SearchResults {
+    pub manga: Vec<MangaSummary>,
+    pub total: u32,
+}
+
+// TODO: review changes (one part of the list, plus the total)
+#[derive(Debug, Serialize)]
+pub struct ChapterBatch {
+    pub chapters: Vec<ChapterSummary>,
+    /// How many there are in all, not just in this batch.
+    pub total: u32,
+}
+
 #[derive(Debug, Serialize, Deserialize, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct ChapterSummary {

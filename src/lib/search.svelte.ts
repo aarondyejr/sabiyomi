@@ -68,10 +68,10 @@ export class Suggestions {
 
     async #search(title: string, request: number) {
         try {
-            const results = await searchManga(title, {limit: LIMIT});
+            const {manga} = await searchManga(title, {limit: LIMIT});
             if (request !== this.#request) return;
 
-            this.results = results;
+            this.results = manga;
             this.#answered = title;
         } catch (e) {
             if (request !== this.#request) return;
