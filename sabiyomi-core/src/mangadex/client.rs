@@ -6,7 +6,9 @@ use url::Url;
 use crate::{
     error::Result,
     manga::{ChapterSummary, MangaSummary},
-    mangadex::responses::{ChapterResponse, FeedResponse, ReportPayload, SearchResponse},
+    mangadex::responses::{
+        ChapterResponse, FeedResponse, ReportPayload, SearchResponse, SingleMangaResponse,
+    },
 };
 
 pub struct FetchedPage {
@@ -89,6 +91,24 @@ impl Core {
         Ok(results.into_summaries(preferred_lang))
     }
 
+    pub async fn fetch_manga(
+        &self,
+        manga_id: &str,
+        preferred_lang: Option<&str>,
+    ) -> Result<MangaSummary> {
+        let result = self
+            .client
+            .get(format!("{}/manga/{}", self.base_url, manga_id))
+            .query(&[("includes[]", "author"), ("includes[]", "cover_art")])
+            .send()
+            .await?
+            .error_for_status()?
+            .json::<SingleMangaResponse>()
+            .await?;
+
+        Ok(result.data.into_summary(preferred_lang))
+    }
+
     pub async fn fetch_chapters(
         &self,
         manga_id: &str,
@@ -163,10 +183,11 @@ mod tests {
     // These fake servers only answer when the query is exactly right,
     // so a misspelled name turns into a 404.
     #[tokio::test]
-    async fn search_asks_for_authors_and_covers() {
+    async fn search_asks_for_the_best_matches_with_authors_and_covers() {
         let api = MockServer::start().await;
         Mock::given(path("/manga"))
             .and(query_param("title", "Spice & Wolf"))
+            .and(query_param("order[relevance]", "desc"))
             .and(query_param("includes[]", "author"))
             .and(query_param("includes[]", "cover_art"))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": [] })))
@@ -177,6 +198,53 @@ mod tests {
         core.base_url = api.uri();
 
         assert!(core.search_manga("Spice & Wolf", None, None).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn fetches_one_manga_by_its_id() {
+        let api = MockServer::start().await;
+        Mock::given(path("/manga/manga-1"))
+            .and(query_param("includes[]", "author"))
+            .and(query_param("includes[]", "cover_art"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "data": {
+                    "id": "manga-1",
+                    "attributes": {
+                        "title": { "en": "Spice and Wolf" },
+                        "altTitles": [],
+                        "description": { "en": "A merchant meets a wolf." },
+                        "status": "completed",
+                    },
+                    "relationships": [
+                        { "type": "author", "attributes": { "name": "Hasekura Isuna" } },
+                        { "type": "cover_art", "attributes": { "fileName": "cover.jpg" } },
+                    ],
+                }
+            })))
+            .mount(&api)
+            .await;
+
+        let mut core = Core::new().unwrap();
+        core.base_url = api.uri();
+
+        let manga = core.fetch_manga("manga-1", None).await.unwrap();
+
+        assert_eq!(manga.id, "manga-1");
+        assert_eq!(manga.title, "Spice and Wolf");
+        assert_eq!(manga.status, "completed");
+        assert_eq!(manga.authors, ["Hasekura Isuna"]);
+        assert_eq!(manga.cover.as_deref(), Some("cover.jpg"));
+    }
+
+    #[tokio::test]
+    async fn fetching_an_unknown_manga_is_an_error() {
+        // Answers everything with a 404.
+        let api = MockServer::start().await;
+
+        let mut core = Core::new().unwrap();
+        core.base_url = api.uri();
+
+        assert!(core.fetch_manga("manga-1", None).await.is_err());
     }
 
     #[tokio::test]

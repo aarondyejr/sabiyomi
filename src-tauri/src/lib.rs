@@ -5,11 +5,40 @@ use sabiyomi_core::{
     manga::{ChapterSummary, MangaSummary},
     mangadex::{client::Core, cover, download},
 };
-use tauri::{Manager, State};
+use serde::Serialize;
+use tauri::{Manager, State, ipc::Channel};
+
+#[derive(Clone, Serialize)]
+struct DownloadedPage {
+    path: PathBuf,
+    total: usize,
+}
 
 #[tauri::command]
 async fn list_library(state: State<'_, AppState>) -> Result<Vec<MangaSummary>, String> {
     state.library.list_manga().await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn get_manga(
+    state: State<'_, AppState>,
+    manga_id: String,
+    lang: Option<String>,
+) -> Result<MangaSummary, String> {
+    let manga = state
+        .library
+        .load_manga(&manga_id)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    match manga {
+        Some(manga) => Ok(manga),
+        None => state
+            .core
+            .fetch_manga(&manga_id, lang.as_deref())
+            .await
+            .map_err(|e| e.to_string()),
+    }
 }
 
 #[tauri::command]
@@ -29,10 +58,19 @@ async fn download_chapter(
     state: State<'_, AppState>,
     manga: MangaSummary,
     chapter: ChapterSummary,
+    on_page: Channel<DownloadedPage>,
 ) -> Result<Vec<PathBuf>, String> {
-    download::download_chapter(&state.core, &state.library, &manga, &chapter)
-        .await
-        .map_err(|e| e.to_string())
+    download::download_chapter(
+        &state.core,
+        &state.library,
+        &manga,
+        &chapter,
+        |path, total| {
+            let _ = on_page.send(DownloadedPage { path, total });
+        },
+    )
+    .await
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -128,6 +166,7 @@ pub fn run() {
             fetch_chapters,
             list_library,
             list_library_chapters,
+            get_manga
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

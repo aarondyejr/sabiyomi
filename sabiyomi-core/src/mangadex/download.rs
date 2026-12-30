@@ -19,6 +19,7 @@ use crate::{
 };
 
 const RETRIES: u32 = 3;
+const PAGES_AT_ONCE: usize = 6;
 
 pub fn page_filename(pos: usize, original: &str) -> Option<String> {
     let ext = Path::new(original).extension()?.to_str()?;
@@ -56,11 +57,17 @@ pub async fn write_atomic(bytes: &[u8], path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Gives back every page's path once the whole chapter is on disk.
+///
+/// `on_page` gets each page's path as soon as it's ready, in reading order, and
+/// how many pages there are in all. It isn't called for a chapter that was
+/// already downloaded.
 pub async fn download_chapter(
     core: &Core,
     library: &Library,
     manga: &MangaSummary,
     chapter: &ChapterSummary,
+    mut on_page: impl FnMut(PathBuf, usize),
 ) -> Result<Vec<PathBuf>> {
     let chapter_id = &chapter.id;
 
@@ -99,7 +106,14 @@ pub async fn download_chapter(
         })
         .collect();
 
-    let local_names: Vec<String> = stream::iter(jobs).buffered(3).try_collect().await?;
+    let total = jobs.len();
+
+    let local_names: Vec<String> = stream::iter(jobs)
+        .buffered(PAGES_AT_ONCE)
+        // `buffered` keeps the pages in order, so these arrive in order too.
+        .inspect_ok(|name| on_page(chapter_folder.join(name), total))
+        .try_collect()
+        .await?;
 
     let paths = local_names
         .iter()
@@ -455,11 +469,58 @@ mod tests {
 
         let (manga, six) = (manga(), chapter("chapter-6"));
         let (preload, click) = tokio::join!(
-            download_chapter(&core, &library, &manga, &six),
-            download_chapter(&core, &library, &manga, &six),
+            download_chapter(&core, &library, &manga, &six, |_, _| {}),
+            download_chapter(&core, &library, &manga, &six, |_, _| {}),
         );
 
         assert_eq!(preload.unwrap(), click.unwrap());
+    }
+
+    #[tokio::test]
+    async fn hands_over_pages_in_order_as_they_arrive() {
+        let server = MockServer::start().await;
+        Mock::given(path("/at-home/server/chapter-1"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "result": "ok",
+                "baseUrl": server.uri(),
+                "chapter": { "hash": "abc", "data": ["1.png", "2.png", "3.png"], "dataSaver": [] }
+            })))
+            .mount(&server)
+            .await;
+        // Page 1 is the slowest, so in order means waiting for it.
+        for (page, delay) in [(1, 100), (2, 0), (3, 50)] {
+            Mock::given(path(format!("/data/abc/{page}.png")))
+                .respond_with(
+                    ResponseTemplate::new(200)
+                        .set_body_bytes(b"image")
+                        .set_delay(Duration::from_millis(delay)),
+                )
+                .mount(&server)
+                .await;
+        }
+        let (_dir, library) = test_library().await;
+        let mut core = Core::new().unwrap();
+        core.base_url = server.uri();
+
+        let (manga, one) = (manga(), chapter("chapter-1"));
+        let mut pages = Vec::new();
+        let paths = download_chapter(&core, &library, &manga, &one, |path, total| {
+            assert!(path.is_file(), "handed over before it was saved");
+            assert_eq!(total, 3);
+            pages.push(path);
+        })
+        .await
+        .unwrap();
+
+        assert_eq!(pages.len(), 3);
+        assert_eq!(pages, paths);
+
+        // It's on disk now, so there's nothing left to wait for.
+        download_chapter(&core, &library, &manga, &one, |_, _| {
+            panic!("it was already downloaded");
+        })
+        .await
+        .unwrap();
     }
 
     #[tokio::test]
@@ -476,10 +537,10 @@ mod tests {
         // `biased` starts them in this order, so chapter 6 is always first.
         tokio::select! {
             biased;
-            _ = download_chapter(&core, &library, &manga, &six) => {
+            _ = download_chapter(&core, &library, &manga, &six, |_, _| {}) => {
                 panic!("chapter 9 waited for chapter 6");
             }
-            result = download_chapter(&core, &library, &manga, &nine) => {
+            result = download_chapter(&core, &library, &manga, &nine, |_, _| {}) => {
                 assert_eq!(result.unwrap().len(), 1);
             }
         }

@@ -17,6 +17,60 @@ import {
 } from "./api";
 
 const SAVE_DELAY_MS = 1000;
+// Opening chapters faster than this counts as skipping through them.
+const SKIPPING_MS = 500;
+const SKIP_PAUSE_MS = 400;
+
+// A chapter on its way. Its pages can be read while the rest still downloads.
+class Download {
+    paths = $state<string[]>([]);
+    /** How many pages there will be. 0 until the first one is ready. */
+    total = $state(0);
+    error = $state<string | null>(null);
+    /** Settles once there's something to read, or nothing ever will be. */
+    started: Promise<void>;
+
+    constructor(manga: MangaSummary, chapter: ChapterSummary) {
+        let finished = false;
+
+        this.started = new Promise((resolve, reject) => {
+            downloadChapter(manga, chapter, ({path, total}) => {
+                // The full list already has this one.
+                if (finished) return;
+
+                this.paths.push(path);
+                this.total = total;
+                resolve();
+            })
+                .then((paths) => {
+                    finished = true;
+                    if (paths.length === 0) throw "This chapter has no pages.";
+
+                    this.paths = paths;
+                    this.total = paths.length;
+                    resolve();
+                })
+                .catch((e) => {
+                    this.error = String(e);
+                    reject(e);
+                })
+                .finally(() => inProgress.delete(chapter.id));
+        });
+    }
+}
+
+// Shared by every reader, so opening a chapter that's already being preloaded
+// picks up the pages it has so far.
+const inProgress = new Map<string, Download>();
+
+function startDownload(manga: MangaSummary, chapter: ChapterSummary): Download {
+    let download = inProgress.get(chapter.id);
+    if (!download) {
+        download = new Download(manga, chapter);
+        inProgress.set(chapter.id, download);
+    }
+    return download;
+}
 
 export class Reader {
     /** What's open, or null. */
@@ -24,21 +78,25 @@ export class Reader {
     chapter = $state<ChapterSummary | null>(null);
     /** The current page, counting from 0. */
     page = $state(0);
-    loading = $state(false);
-    error = $state<string | null>(null);
 
-    #paths = $state<string[]>([]);
+    // From opening a chapter until its first page is ready.
+    #opening = $state(false);
+    #openError = $state<string | null>(null);
+    #download = $state<Download | null>(null);
 
-    // Getters instead of $derived fields, so their order in the file doesn't
     // The save that's waiting to happen, if any.
     #pendingSave: { timer: ReturnType<typeof setTimeout>; run: () => Promise<void> } | null = null;
     #preloaded: string | null = null;
     // Goes up with every open or close, so a slow download can tell it's outdated.
     #request = 0;
+    #lastOpened = 0;
 
+    // Getters instead of $derived fields, so their order in the file doesn't
     // matter. They still update on screen, because they read $state.
+
+    /** How many pages the chapter has, including any still on their way. */
     get total(): number {
-        return this.#paths.length;
+        return this.#download?.total ?? 0;
     }
 
     get isOpen(): boolean {
@@ -53,24 +111,54 @@ export class Reader {
         return this.page >= this.total - 1;
     }
 
-    /** The address of the current page, ready for an <img>. */
+    /** The address of the current page for an <img>, or null if it isn't ready yet. */
     get src(): string | null {
-        return this.isOpen ? convertFileSrc(this.#paths[this.page]) : null;
+        const path = this.#download?.paths[this.page];
+        return path ? convertFileSrc(path) : null;
     }
 
-    /** Opens a chapter where you left off. Failures end up in `error`. */
+    /** True while the current page is on its way, not just the whole chapter. */
+    get loading(): boolean {
+        return this.#opening || (this.isOpen && !this.src && !this.error);
+    }
+
+    /** Only set if it stops you from seeing the current page. */
+    get error(): string | null {
+        if (this.#openError) return this.#openError;
+        return this.src ? null : (this.#download?.error ?? null);
+    }
+
+    /** How far the download is, or null before the first page. */
+    get downloaded(): { done: number; total: number } | null {
+        return this.isOpen ? {done: this.#download!.paths.length, total: this.total} : null;
+    }
+
+    /**
+     * Opens a chapter where you left off, as soon as it has a page to show.
+     * The rest keeps downloading. Failures end up in `error`.
+     */
     async open(manga: MangaSummary, chapter: ChapterSummary) {
         const request = ++this.#request;
 
-        this.loading = true;
-        this.error = null;
+        const skipping = Date.now() - this.#lastOpened < SKIPPING_MS;
+        this.#lastOpened = Date.now();
+
+        this.#opening = true;
+        this.#openError = null;
         this.#clear();
 
         try {
             // Finish saving first, in case it's this same chapter being reopened.
             await this.flush();
 
-            const paths = await downloadChapter(manga, chapter);
+            // Someone skipping through chapters only wants the one they stop at.
+            if (skipping) {
+                await new Promise((resolve) => setTimeout(resolve, SKIP_PAUSE_MS));
+                if (request !== this.#request) return;
+            }
+
+            const download = startDownload(manga, chapter);
+            await download.started;
             const progress = await this.#loadProgress(chapter.id);
 
             // Another chapter was opened while this one was loading.
@@ -79,12 +167,12 @@ export class Reader {
             this.manga = manga;
             this.chapter = chapter;
             // A different total means the chapter changed, so start over.
-            this.page = progress?.total === paths.length ? progress.page : 0;
-            this.#paths = paths;
+            this.page = progress?.total === download.total ? progress.page : 0;
+            this.#download = download;
         } catch (e) {
-            if (request === this.#request) this.error = String(e);
+            if (request === this.#request) this.#openError = String(e);
         } finally {
-            if (request === this.#request) this.loading = false;
+            if (request === this.#request) this.#opening = false;
         }
     }
 
@@ -97,7 +185,7 @@ export class Reader {
         this.#preloaded = chapter.id;
 
         try {
-            await downloadChapter(manga, chapter);
+            await startDownload(manga, chapter).started;
         } catch (e) {
             // Not worth bothering anyone. Opening it will try again.
             console.error("Couldn't preload chapter:", e);
@@ -107,8 +195,8 @@ export class Reader {
 
     async close() {
         this.#request++;
-        this.loading = false;
-        this.error = null;
+        this.#opening = false;
+        this.#openError = null;
         this.#clear();
         await this.flush();
     }
@@ -141,7 +229,7 @@ export class Reader {
     #clear() {
         this.manga = null;
         this.chapter = null;
-        this.#paths = [];
+        this.#download = null;
         this.page = 0;
     }
 

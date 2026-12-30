@@ -1,6 +1,6 @@
 // One typed function per Tauri command. If you rename a command, an argument
 // or a field in Rust, this is the only file on the frontend to update.
-import {convertFileSrc, invoke} from "@tauri-apps/api/core";
+import {Channel, convertFileSrc, invoke} from "@tauri-apps/api/core";
 
 export type MangaSummary = {
     id: string;
@@ -25,6 +25,13 @@ export type ChapterSummary = {
     readable: boolean;
     /** Where to read it instead, if it's hosted on another site. */
     externalUrl: string | null;
+};
+
+/** A page that just finished downloading. */
+export type DownloadedPage = {
+    path: string;
+    /** How many pages the chapter has in all. */
+    total: number;
 };
 
 /** `page` counts from 0. */
@@ -60,14 +67,29 @@ export function listLibraryChapters(mangaId: string): Promise<ChapterSummary[]> 
     return invoke("list_library_chapters", {mangaId});
 }
 
+// Either: looks on this computer first, then asks MangaDex.
+
+/** One manga by its ID. Works offline if it's in the library. */
+export function getManga(mangaId: string, lang?: string): Promise<MangaSummary> {
+    return invoke("get_manga", {mangaId, lang});
+}
+
 // Reading: works offline for chapters that are already downloaded.
 
 /**
  * Downloads a chapter if needed. Gives back file paths, in reading order.
  * The manga and chapter details are saved with it, for reading offline.
+ *
+ * `onPage` runs for every page as soon as it's ready, in reading order. It never
+ * runs for a chapter that's already downloaded, or one that's being downloaded
+ * by an earlier call.
  */
-export function downloadChapter(manga: MangaSummary, chapter: ChapterSummary): Promise<string[]> {
-    return invoke("download_chapter", {manga, chapter});
+export function downloadChapter(
+    manga: MangaSummary,
+    chapter: ChapterSummary,
+    onPage: (page: DownloadedPage) => void = () => {},
+): Promise<string[]> {
+    return invoke("download_chapter", {manga, chapter, onPage: new Channel(onPage)});
 }
 
 /**

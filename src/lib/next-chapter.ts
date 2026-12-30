@@ -1,7 +1,7 @@
 import type {ChapterSummary} from "./api";
 
-export type NextChapter = {
-    /** The number of the next chapter, like "12.5". */
+export type NearbyChapter = {
+    /** The number of that chapter, like "12.5". */
     chapterNumber: string;
     /** The version to open: same group, and readable in the app. */
     sameGroup: ChapterSummary | null;
@@ -21,20 +21,44 @@ export type NextChapter = {
 export function findNextChapter(
     chapters: ChapterSummary[],
     current: ChapterSummary,
-): NextChapter | null {
+): NearbyChapter | null {
+    return findNearby(chapters, current, 1);
+}
+
+/** The same, but for what comes before. Null if it's the first one. */
+export function findPreviousChapter(
+    chapters: ChapterSummary[],
+    current: ChapterSummary,
+): NearbyChapter | null {
+    return findNearby(chapters, current, -1);
+}
+
+// `direction` is 1 for after and -1 for before.
+function findNearby(
+    chapters: ChapterSummary[],
+    current: ChapterSummary,
+    direction: 1 | -1,
+): NearbyChapter | null {
     const currentNumber = toNumber(current);
     if (currentNumber === null) return null;
 
-    let nextNumber = Infinity;
+    // The closest number on the right side of the current one.
+    let nearest: number | null = null;
+    let shortest = Infinity;
     for (const chapter of chapters) {
         const number = toNumber(chapter);
         if (chapter.language !== current.language || number === null) continue;
-        if (number > currentNumber && number < nextNumber) nextNumber = number;
+
+        const distance = (number - currentNumber) * direction;
+        if (distance > 0 && distance < shortest) {
+            shortest = distance;
+            nearest = number;
+        }
     }
-    if (nextNumber === Infinity) return null;
+    if (nearest === null) return null;
 
     const versions = chapters.filter(
-        (chapter) => chapter.language === current.language && toNumber(chapter) === nextNumber,
+        (chapter) => chapter.language === current.language && toNumber(chapter) === nearest,
     );
     const readable = versions.filter((chapter) => chapter.readable);
 

@@ -147,6 +147,27 @@ ORDER BY title COLLATE NOCASE"#,
         Ok(mangas)
     }
 
+    pub async fn load_manga(&self, manga_id: &str) -> Result<Option<MangaSummary>> {
+        let mut manga = sqlx::query_as::<_, MangaSummary>(
+            "SELECT manga_id AS id, title, description, status, cover
+         FROM manga WHERE manga_id = ?",
+        )
+        .bind(manga_id)
+        .fetch_optional(&self.pool)
+        .await?;
+
+        if let Some(ref mut m) = manga {
+            m.authors = sqlx::query_scalar(
+                "SELECT name FROM manga_authors WHERE manga_id = ? ORDER BY position ASC",
+            )
+            .bind(&m.id)
+            .fetch_all(&self.pool)
+            .await?;
+        }
+
+        Ok(manga)
+    }
+
     pub async fn load_chapter(&self, chapter_id: &str) -> Result<Option<SavedChapter>> {
         let chapter_folder = self.get_chapter_folder(chapter_id);
 
@@ -463,6 +484,35 @@ mod tests {
     }
 
     // Three manga, because most mistakes here only show with several.
+    #[tokio::test]
+    async fn loads_one_manga_by_its_id() {
+        let (_dir, library) = test_library().await;
+
+        let mut other = manga("Another manga", &["Someone else"]);
+        other.id = String::from("manga-2");
+        library.save_manga(&other).await.unwrap();
+        library
+            .save_manga(&manga("A manga", &["Writer", "Artist"]))
+            .await
+            .unwrap();
+
+        let loaded = library.load_manga("manga-1").await.unwrap().unwrap();
+
+        assert_eq!(loaded.id, "manga-1");
+        assert_eq!(loaded.title, "A manga");
+        assert_eq!(loaded.description.as_deref(), Some("A description"));
+        assert_eq!(loaded.status, "ongoing");
+        assert_eq!(loaded.cover.as_deref(), Some("cover.jpg"));
+        assert_eq!(loaded.authors, ["Writer", "Artist"]);
+    }
+
+    #[tokio::test]
+    async fn loading_an_unknown_manga_finds_nothing() {
+        let (_dir, library) = test_library().await;
+
+        assert!(library.load_manga("manga-1").await.unwrap().is_none());
+    }
+
     #[tokio::test]
     async fn lists_manga_with_chapters_in_order() {
         let (_dir, library) = test_library().await;

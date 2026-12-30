@@ -18,8 +18,8 @@ pub async fn download_cover(
         return Ok(None);
     };
 
-    // The small version, 256 pixels wide.
-    let filename = format!("{cover}.256.jpg");
+    // The medium version, 512 pixels wide. Sharp enough for the manga page.
+    let filename = format!("{cover}.512.jpg");
     let path = library.get_cover_path(&manga.id, &filename);
 
     // Chapter and manga IDs never clash, so covers can share these locks.
@@ -51,7 +51,7 @@ mod tests {
         requests: u64,
     ) -> (MockServer, Core, TempDir, Library) {
         let server = MockServer::start().await;
-        Mock::given(path("/covers/manga-1/cover.png.256.jpg"))
+        Mock::given(path("/covers/manga-1/cover.png.512.jpg"))
             .respond_with(response)
             .expect(requests)
             .mount(&server)
@@ -91,7 +91,7 @@ mod tests {
         );
 
         // The window is only allowed to read from this folder.
-        let expected = dir.path().join("covers/manga-1/cover.png.256.jpg");
+        let expected = dir.path().join("covers/manga-1/cover.png.512.jpg");
         assert_eq!(first.unwrap(), Some(expected.clone()));
         assert_eq!(second.unwrap(), Some(expected.clone()));
         assert_eq!(std::fs::read(expected).unwrap(), b"image");

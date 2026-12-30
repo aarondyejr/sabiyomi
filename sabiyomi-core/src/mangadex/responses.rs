@@ -104,6 +104,12 @@ pub struct RelationshipAttributes {
     pub file_name: Option<String>,
 }
 
+/// One manga, asked for by its ID.
+#[derive(Debug, Deserialize)]
+pub struct SingleMangaResponse {
+    pub data: MangaResponse,
+}
+
 impl ChapterAttributes {
     pub fn is_readable(&self) -> bool {
         self.external_url.is_none() && !self.is_unavailable
