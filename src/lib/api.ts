@@ -33,6 +33,8 @@ export type ReadProgress = {
 
 // Every function here throws a string if Rust returns an error.
 
+// Online: these ask MangaDex.
+
 export function searchManga(
     title: string,
     options: { preferredLang?: string; limit?: number } = {},
@@ -43,6 +45,20 @@ export function searchManga(
 export function fetchChapters(mangaId: string, lang = "en"): Promise<ChapterSummary[]> {
     return invoke("fetch_chapters", {mangaId, lang});
 }
+
+// Offline: these read what's saved on this computer.
+
+/** Every manga with at least one downloaded chapter, by title. */
+export function listLibrary(): Promise<MangaSummary[]> {
+    return invoke("list_library");
+}
+
+/** The downloaded chapters of one manga, in reading order. */
+export function listLibraryChapters(mangaId: string): Promise<ChapterSummary[]> {
+    return invoke("list_library_chapters", {mangaId});
+}
+
+// Reading: works offline for chapters that are already downloaded.
 
 /**
  * Downloads a chapter if needed. Gives back file paths, in reading order.

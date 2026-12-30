@@ -8,6 +8,23 @@ use sabiyomi_core::{
 use tauri::{Manager, State};
 
 #[tauri::command]
+async fn list_library(state: State<'_, AppState>) -> Result<Vec<MangaSummary>, String> {
+    state.library.list_manga().await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn list_library_chapters(
+    state: State<'_, AppState>,
+    manga_id: String,
+) -> Result<Vec<ChapterSummary>, String> {
+    state
+        .library
+        .list_chapters(&manga_id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 async fn download_chapter(
     state: State<'_, AppState>,
     manga: MangaSummary,
@@ -98,6 +115,8 @@ pub fn run() {
             save_progress,
             search_manga,
             fetch_chapters,
+            list_library,
+            list_library_chapters,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

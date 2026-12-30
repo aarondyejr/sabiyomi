@@ -32,6 +32,7 @@ export class Reader {
     // Getters instead of $derived fields, so their order in the file doesn't
     // The save that's waiting to happen, if any.
     #pendingSave: { timer: ReturnType<typeof setTimeout>; run: () => Promise<void> } | null = null;
+    #preloaded: string | null = null;
     // Goes up with every open or close, so a slow download can tell it's outdated.
     #request = 0;
 
@@ -84,6 +85,23 @@ export class Reader {
             if (request === this.#request) this.error = String(e);
         } finally {
             if (request === this.#request) this.loading = false;
+        }
+    }
+
+    /**
+     * Downloads a chapter in the background, so it opens at once later.
+     * Safe to call repeatedly: Rust won't download the same chapter twice.
+     */
+    async preload(manga: MangaSummary, chapter: ChapterSummary) {
+        if (chapter.id === this.#preloaded) return;
+        this.#preloaded = chapter.id;
+
+        try {
+            await downloadChapter(manga, chapter);
+        } catch (e) {
+            // Not worth bothering anyone. Opening it will try again.
+            console.error("Couldn't preload chapter:", e);
+            this.#preloaded = null;
         }
     }
 

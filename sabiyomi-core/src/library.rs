@@ -1,7 +1,8 @@
-use std::path::PathBuf;
+use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, SqlitePool};
+use tokio::sync::Mutex;
 
 use crate::{
     db::open,
@@ -12,6 +13,7 @@ use crate::{
 pub struct Library {
     pool: SqlitePool,
     download_folder: PathBuf,
+    chapter_locks: Mutex<HashMap<String, Arc<Mutex<()>>>>,
 }
 
 pub struct SavedChapter {
@@ -30,7 +32,17 @@ impl Library {
         Ok(Self {
             pool: open(&path.join("library.db")).await?,
             download_folder: path.join("downloads"),
+            chapter_locks: Default::default(),
         })
+    }
+
+    pub async fn chapter_lock(&self, chapter_id: String) -> Arc<Mutex<()>> {
+        self.chapter_locks
+            .lock()
+            .await
+            .entry(chapter_id)
+            .or_default()
+            .clone()
     }
 
     pub fn update_download_folder(&mut self, new_folder: PathBuf) {
@@ -45,10 +57,10 @@ impl Library {
         let mut tx = self.pool.begin().await?;
 
         sqlx::query(
-            r#"
+      r#"
 INSERT INTO manga (manga_id, title, description, status) VALUES (?, ?, ?, ?) ON CONFLICT (manga_id) DO UPDATE SET title=excluded.title, description=excluded.description, status=excluded.status
 "#,
-        ).bind(&summary.id).bind(&summary.title).bind(&summary.description).bind(&summary.status).execute(&mut *tx).await?;
+    ).bind(&summary.id).bind(&summary.title).bind(&summary.description).bind(&summary.status).execute(&mut *tx).await?;
 
         sqlx::query("DELETE FROM manga_authors WHERE manga_id = ?")
             .bind(&summary.id)
@@ -67,6 +79,65 @@ INSERT INTO manga (manga_id, title, description, status) VALUES (?, ?, ?, ?) ON 
         tx.commit().await?;
 
         Ok(())
+    }
+    pub async fn list_chapters(&self, manga_id: &str) -> Result<Vec<ChapterSummary>> {
+        let mut chapters = sqlx::query_as::<_, ChapterSummary>(
+            "
+        SELECT
+            chapter_id AS id,
+            title,
+            volume,
+            chapter_number,
+            language,
+            (
+                SELECT COUNT(*)
+                FROM download_pages
+                WHERE download_pages.chapter_id = downloads.chapter_id
+            ) AS page_count
+        FROM downloads
+        WHERE manga_id = ?
+        ORDER BY CAST(chapter_number AS REAL), CAST(volume AS REAL)
+        ",
+        )
+        .bind(manga_id)
+        .fetch_all(&self.pool)
+        .await?;
+
+        for chapter in &mut chapters {
+            chapter.groups = sqlx::query_scalar(
+                "SELECT name FROM download_groups WHERE chapter_id = ? ORDER BY position",
+            )
+            .bind(&chapter.id)
+            .fetch_all(&self.pool)
+            .await?;
+
+            // It's on disk, so it can always be read.
+            chapter.readable = true;
+        }
+
+        Ok(chapters)
+    }
+
+    pub async fn list_manga(&self) -> Result<Vec<MangaSummary>> {
+        let mut mangas = sqlx::query_as::<_, MangaSummary>(
+            r#"SELECT manga_id AS id, title, description, status
+FROM manga
+WHERE EXISTS (SELECT 1 FROM downloads WHERE downloads.manga_id = manga.manga_id)
+ORDER BY title COLLATE NOCASE"#,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+
+        for manga in &mut mangas {
+            manga.authors = sqlx::query_scalar(
+                "SELECT name FROM manga_authors WHERE manga_id = ? ORDER BY position ASC",
+            )
+            .bind(&manga.id)
+            .fetch_all(&self.pool)
+            .await?;
+        }
+
+        Ok(mangas)
     }
 
     pub async fn load_chapter(&self, chapter_id: &str) -> Result<Option<SavedChapter>> {
@@ -116,15 +187,15 @@ INSERT INTO manga (manga_id, title, description, status) VALUES (?, ?, ?, ?) ON 
             .await?;
 
         sqlx::query("INSERT INTO downloads (chapter_id, manga_id, hash, language, volume, chapter_number, title) VALUES (?, ?, ?, ?, ?, ?, ?)")
-            .bind(&chapter.id)
-            .bind(manga_id)
-            .bind(&saved_chapter.hash)
-            .bind(&chapter.language)
-            .bind(&chapter.volume)
-            .bind(&chapter.chapter_number)
-            .bind(&chapter.title)
-            .execute(&mut *tx)
-            .await?;
+      .bind(&chapter.id)
+      .bind(manga_id)
+      .bind(&saved_chapter.hash)
+      .bind(&chapter.language)
+      .bind(&chapter.volume)
+      .bind(&chapter.chapter_number)
+      .bind(&chapter.title)
+      .execute(&mut *tx)
+      .await?;
 
         for (pos, filename) in saved_chapter.pages.iter().enumerate() {
             sqlx::query(
@@ -162,9 +233,9 @@ INSERT INTO manga (manga_id, title, description, status) VALUES (?, ?, ?, ?) ON 
 
     pub async fn save_progress(&self, chapter_id: &str, progress: &ReadProgress) -> Result<()> {
         sqlx::query(
-            r#"
+      r#"
 INSERT INTO progress (chapter_id, page, total) VALUES (?,?,?) ON CONFLICT (chapter_id) DO UPDATE SET page=excluded.page, total=excluded.total"#,
-        ).bind(chapter_id).bind(progress.page).bind(progress.total).execute(&self.pool).await?;
+    ).bind(chapter_id).bind(progress.page).bind(progress.total).execute(&self.pool).await?;
 
         Ok(())
     }
@@ -381,5 +452,78 @@ mod tests {
             names(&library, "SELECT name FROM manga_authors").await,
             ["C"]
         );
+    }
+
+    // Three manga, because most mistakes here only show with several.
+    #[tokio::test]
+    async fn lists_manga_with_chapters_in_order() {
+        let (_dir, library) = test_library().await;
+        let saved = saved_with_files(&library, &["001.png"]);
+
+        // "apple" is lowercase, which sorts after "Banana" by default.
+        for (id, title, author) in [("m-1", "Banana", "A"), ("m-2", "apple", "B")] {
+            let mut manga = manga(title, &[author]);
+            manga.id = String::from(id);
+            library.save_manga(&manga).await.unwrap();
+
+            let mut chapter = chapter(&[]);
+            chapter.id = format!("chapter-of-{id}");
+            library.save_chapter(id, &chapter, &saved).await.unwrap();
+        }
+
+        // Saved, but nothing downloaded, so it shouldn't be listed.
+        library.save_manga(&manga("Empty", &["C"])).await.unwrap();
+
+        let listed = library.list_manga().await.unwrap();
+
+        let titles: Vec<_> = listed.iter().map(|manga| &manga.title).collect();
+        assert_eq!(titles, ["apple", "Banana"]);
+        assert_eq!(listed[0].id, "m-2");
+        assert_eq!(listed[0].authors, ["B"]);
+        assert_eq!(listed[1].authors, ["A"]);
+    }
+
+    #[tokio::test]
+    async fn lists_one_mangas_chapters_in_order() {
+        let (_dir, library) = test_library().await;
+        let one_page = saved_with_files(&library, &["001.png"]);
+        let two_pages = saved_with_files(&library, &["001.png", "002.png"]);
+
+        for id in ["m-1", "m-2"] {
+            let mut manga = manga("Manga", &[]);
+            manga.id = String::from(id);
+            library.save_manga(&manga).await.unwrap();
+        }
+
+        // As text, "10" and "18.1" would come before "2".
+        for (manga_id, number, group, saved) in [
+            ("m-1", "18.1", "A", &one_page),
+            ("m-1", "2", "B", &two_pages),
+            ("m-1", "10", "C", &one_page),
+            ("m-2", "5", "D", &one_page),
+        ] {
+            let mut chapter = chapter(&[group]);
+            chapter.id = format!("{manga_id}-{number}");
+            chapter.chapter_number = Some(String::from(number));
+            library
+                .save_chapter(manga_id, &chapter, saved)
+                .await
+                .unwrap();
+        }
+
+        let listed = library.list_chapters("m-1").await.unwrap();
+
+        let ids: Vec<_> = listed.iter().map(|chapter| &chapter.id).collect();
+        assert_eq!(ids, ["m-1-2", "m-1-10", "m-1-18.1"]);
+
+        let first = &listed[0];
+        assert_eq!(first.page_count, 2);
+        assert_eq!(first.groups, ["B"]);
+        assert_eq!(first.volume.as_deref(), Some("2"));
+        assert_eq!(first.chapter_number.as_deref(), Some("2"));
+        assert_eq!(first.title.as_deref(), Some("A title"));
+        assert_eq!(first.language, "en");
+        assert!(first.readable);
+        assert_eq!(listed[1].page_count, 1);
     }
 }

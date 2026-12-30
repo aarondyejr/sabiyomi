@@ -1,6 +1,15 @@
-<!-- Test page: search, pick a manga, pick a chapter, read. Replace it freely. -->
+<!-- Test page: search or open the library, pick a manga, pick a chapter, read.
+     Replace it freely. -->
 <script lang="ts">
-    import {type ChapterSummary, fetchChapters, type MangaSummary, searchManga} from "../lib/api";
+    import {
+        type ChapterSummary,
+        fetchChapters,
+        listLibrary,
+        listLibraryChapters,
+        type MangaSummary,
+        searchManga,
+    } from "../lib/api";
+    import {findNextChapter} from "../lib/next-chapter";
     import {Reader} from "../lib/reader.svelte";
 
     const reader = new Reader();
@@ -10,6 +19,17 @@
     let manga = $state<MangaSummary | null>(null);
     let chapters = $state<ChapterSummary[]>([]);
     let error = $state("");
+    // Where the results came from, and so where to get their chapters.
+    let offline = $state(false);
+
+    let next = $derived(reader.chapter && findNextChapter(chapters, reader.chapter));
+
+    // Get the next chapter ready with three pages to go. If it's by another
+    // group, wait until they choose.
+    $effect(() => {
+        const nearEnd = reader.isOpen && reader.page >= reader.total - 3;
+        if (nearEnd && manga && next?.sameGroup) reader.preload(manga, next.sameGroup);
+    });
 
     async function search(event: SubmitEvent) {
         event.preventDefault();
@@ -18,6 +38,19 @@
 
         try {
             results = await searchManga(title, {limit: 20});
+            offline = false;
+        } catch (e) {
+            error = String(e);
+        }
+    }
+
+    async function openLibrary() {
+        error = "";
+        manga = null;
+
+        try {
+            results = await listLibrary();
+            offline = true;
         } catch (e) {
             error = String(e);
         }
@@ -29,7 +62,7 @@
         chapters = [];
 
         try {
-            chapters = await fetchChapters(picked.id);
+            chapters = await (offline ? listLibraryChapters(picked.id) : fetchChapters(picked.id));
         } catch (e) {
             error = String(e);
         }
@@ -55,6 +88,16 @@
 
 <svelte:window onkeydown={handleKey}/>
 
+{#snippet open(chapter: ChapterSummary, text: string)}
+    <button
+            class="mr-4 underline disabled:no-underline disabled:opacity-50"
+            disabled={!chapter.readable}
+            onclick={() => manga && reader.open(manga, chapter)}
+    >
+        {text}
+    </button>
+{/snippet}
+
 <main class="p-4">
     {#if reader.isOpen || reader.loading || reader.error}
         <button class="underline" onclick={() => reader.close()}>Back</button>
@@ -65,28 +108,41 @@
         {#if reader.isOpen}
             <span>{reader.page + 1} / {reader.total}</span>
             <img alt={`Page ${reader.page + 1}`} class="max-h-[85vh]" src={reader.src}/>
+
+            {#if reader.isLast}
+                {#if !next}
+                    <p>That's the last chapter.</p>
+                {:else if next.sameGroup}
+                    {@render open(next.sameGroup, `Next: ch. ${next.chapterNumber}`)}
+                {:else}
+                    <p>This group didn't do chapter {next.chapterNumber}. Read it by:</p>
+                    {#each next.others as other (other.id)}
+                        {@render open(other, other.groups.join(", ") || "No group")}
+                    {/each}
+                {/if}
+            {/if}
         {/if}
     {:else}
         <form onsubmit={search}>
             <input aria-label="Title" bind:value={title} class="bg-zinc-800 text-zinc-100"/>
             <button class="underline" type="submit">Search</button>
+            <button class="underline" onclick={openLibrary} type="button">Library</button>
         </form>
 
         {#if error}<p class="text-red-400">{error}</p>{/if}
 
         {#if manga}
-            {@const picked = manga}
             <button class="underline" onclick={() => (manga = null)}>Results</button>
-            <h2>{picked.title}: {chapters.length} chapters</h2>
-            <p>{picked.authors.join(", ") || "Unknown author"} ({picked.status})</p>
-            <p>{picked.description ?? "No description"}</p>
+            <h2>{manga.title}: {chapters.length} chapters</h2>
+            <p>{manga.authors.join(", ") || "Unknown author"} ({manga.status})</p>
+            <p>{manga.description ?? "No description"}</p>
             <ul>
                 {#each chapters as chapter (chapter.id)}
                     <li>
                         <button
                                 class="underline disabled:no-underline disabled:opacity-50"
                                 disabled={!chapter.readable}
-                                onclick={() => reader.open(picked, chapter)}
+                                onclick={() => manga && reader.open(manga, chapter)}
                         >
                             {label(chapter)} ({chapter.pageCount} pages)
                         </button>

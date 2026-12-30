@@ -66,6 +66,9 @@ pub async fn download_chapter(
 
     let chapter_folder = library.get_chapter_folder(chapter_id);
 
+    let chapter_lock = library.chapter_lock(chapter_id.to_string()).await;
+    let _guard = chapter_lock.lock().await;
+
     if let Some(chapter) = library.load_chapter(chapter_id).await? {
         return Ok(chapter
             .pages
@@ -207,7 +210,10 @@ pub async fn fetch_page_with_retry(
 mod tests {
     // Tests live in their own module, so bring in everything
     // from the file above, including private functions.
+    use std::time::Duration;
+
     use serde_json::json;
+    use tempfile::{TempDir, tempdir};
     use wiremock::{
         Mock, MockServer, ResponseTemplate,
         matchers::{method, path},
@@ -362,5 +368,102 @@ mod tests {
         // Assert: the right error, and the server wasn't swapped out.
         assert!(matches!(result, Err(CoreError::RateLimited)));
         assert_eq!(*current_server.lock().await, busy.uri());
+    }
+
+    async fn test_library() -> (TempDir, Library) {
+        let dir = tempdir().unwrap();
+        let library = Library::new(dir.path().to_path_buf()).await.unwrap();
+
+        (dir, library)
+    }
+
+    fn manga() -> MangaSummary {
+        MangaSummary {
+            id: String::from("manga-1"),
+            title: String::from("Manga"),
+            description: None,
+            status: String::from("ongoing"),
+            authors: Vec::new(),
+        }
+    }
+
+    fn chapter(id: &str) -> ChapterSummary {
+        ChapterSummary {
+            id: String::from(id),
+            volume: None,
+            chapter_number: None,
+            title: None,
+            page_count: 1,
+            language: String::from("en"),
+            groups: Vec::new(),
+            external_url: None,
+            readable: true,
+        }
+    }
+
+    // Adds a one-page chapter whose image takes `delay` to arrive.
+    // The test fails if either request is made more than once.
+    async fn add_chapter(server: &MockServer, id: &str, delay: Duration) {
+        Mock::given(method("GET"))
+            .and(path(format!("/at-home/server/{id}")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "result": "ok",
+                "baseUrl": server.uri(),
+                "chapter": { "hash": id, "data": ["1.png"], "dataSaver": ["1.jpg"] }
+            })))
+            .expect(0..=1)
+            .mount(server)
+            .await;
+
+        Mock::given(method("GET"))
+            .and(path(format!("/data/{id}/1.png")))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_bytes(b"image")
+                    .set_delay(delay),
+            )
+            .expect(0..=1)
+            .mount(server)
+            .await;
+    }
+
+    #[tokio::test]
+    async fn opening_a_chapter_twice_at_once_downloads_it_once() {
+        let server = MockServer::start().await;
+        add_chapter(&server, "chapter-6", Duration::from_millis(100)).await;
+        let (_dir, library) = test_library().await;
+        let mut core = Core::new().unwrap();
+        core.base_url = server.uri();
+
+        let (manga, six) = (manga(), chapter("chapter-6"));
+        let (preload, click) = tokio::join!(
+            download_chapter(&core, &library, &manga, &six),
+            download_chapter(&core, &library, &manga, &six),
+        );
+
+        assert_eq!(preload.unwrap(), click.unwrap());
+    }
+
+    #[tokio::test]
+    async fn a_slow_chapter_does_not_hold_up_another() {
+        let server = MockServer::start().await;
+        add_chapter(&server, "chapter-6", Duration::from_secs(5)).await;
+        add_chapter(&server, "chapter-9", Duration::ZERO).await;
+        let (_dir, library) = test_library().await;
+        let mut core = Core::new().unwrap();
+        core.base_url = server.uri();
+
+        let (manga, six, nine) = (manga(), chapter("chapter-6"), chapter("chapter-9"));
+        // Runs both, and carries on with whichever finishes first.
+        // `biased` starts them in this order, so chapter 6 is always first.
+        tokio::select! {
+            biased;
+            _ = download_chapter(&core, &library, &manga, &six) => {
+                panic!("chapter 9 waited for chapter 6");
+            }
+            result = download_chapter(&core, &library, &manga, &nine) => {
+                assert_eq!(result.unwrap().len(), 1);
+            }
+        }
     }
 }

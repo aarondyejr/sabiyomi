@@ -1,12 +1,7 @@
 use std::time::Duration;
 
 use reqwest::Client;
-use serde_json::json;
 use url::Url;
-use wiremock::{
-    Mock, MockServer, ResponseTemplate,
-    matchers::{path, query_param},
-};
 
 use crate::{
     error::Result,
