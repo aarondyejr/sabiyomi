@@ -1,6 +1,6 @@
 // One typed function per Tauri command. If you rename a command, an argument
 // or a field in Rust, this is the only file on the frontend to update.
-import {invoke} from "@tauri-apps/api/core";
+import {convertFileSrc, invoke} from "@tauri-apps/api/core";
 
 export type MangaSummary = {
     id: string;
@@ -8,6 +8,8 @@ export type MangaSummary = {
     description: string | null;
     status: string;
     authors: string[];
+    /** The cover's filename on MangaDex, or null if there isn't one. */
+    cover: string | null;
 };
 
 export type ChapterSummary = {
@@ -66,6 +68,15 @@ export function listLibraryChapters(mangaId: string): Promise<ChapterSummary[]> 
  */
 export function downloadChapter(manga: MangaSummary, chapter: ChapterSummary): Promise<string[]> {
     return invoke("download_chapter", {manga, chapter});
+}
+
+/**
+ * The address of a manga's cover, ready for an <img>, or null if it has none.
+ * Downloads it the first time, so it works offline afterwards.
+ */
+export async function getCover(manga: MangaSummary): Promise<string | null> {
+    const path = await invoke<string | null>("download_cover", {manga});
+    return path && convertFileSrc(path);
 }
 
 /** Gives back null if the chapter has never been read. */

@@ -1,13 +1,7 @@
 use std::time::Duration;
 
 use reqwest::Client;
-#[allow(unused_imports)]
-use serde_json::json;
 use url::Url;
-#[allow(unused_imports)]
-use wiremock::matchers::{path, query_param};
-#[allow(unused_imports)]
-use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use crate::{
     error::Result,
@@ -25,6 +19,8 @@ pub struct Core {
     pub client: Client,
     pub base_url: String,
     pub report_url: String,
+    /// Where cover images are.
+    pub uploads_url: String,
 }
 
 impl Core {
@@ -38,6 +34,7 @@ impl Core {
             client,
             base_url: String::from("https://api.mangadex.org"),
             report_url: String::from("https://api.mangadex.network"),
+            uploads_url: String::from("https://uploads.mangadex.org"),
         })
     }
 
@@ -80,6 +77,7 @@ impl Core {
                 ("title", title),
                 ("limit", &limit.to_string()),
                 ("includes[]", "author"),
+                ("includes[]", "cover_art"),
             ])
             .send()
             .await?
@@ -139,43 +137,14 @@ fn is_mangadex(url: &str) -> bool {
     })
 }
 
-// These fake servers only answer when the query is exactly right,
-// so a misspelled name turns into a 404.
-#[tokio::test]
-async fn search_asks_for_authors() {
-    let api = MockServer::start().await;
-    Mock::given(path("/manga"))
-        .and(query_param("title", "Spice & Wolf"))
-        .and(query_param("includes[]", "author"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": [] })))
-        .mount(&api)
-        .await;
-
-    let mut core = Core::new().unwrap();
-    core.base_url = api.uri();
-
-    assert!(core.search_manga("Spice & Wolf", None, None).await.is_ok());
-}
-
-#[tokio::test]
-async fn chapter_list_asks_for_groups_in_order() {
-    let api = MockServer::start().await;
-    Mock::given(path("/manga/manga-1/feed"))
-        .and(query_param("translatedLanguage[]", "en"))
-        .and(query_param("order[chapter]", "asc"))
-        .and(query_param("includes[]", "scanlation_group"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": [], "total": 0 })))
-        .mount(&api)
-        .await;
-
-    let mut core = Core::new().unwrap();
-    core.base_url = api.uri();
-
-    assert!(core.fetch_chapters("manga-1", "en", None).await.is_ok());
-}
-
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+    use wiremock::{
+        Mock, MockServer, ResponseTemplate,
+        matchers::{path, query_param},
+    };
+
     use super::*;
 
     #[test]
@@ -188,5 +157,43 @@ mod tests {
     fn rejects_other_hosts() {
         assert!(!is_mangadex("https://abc.mangadex.network/data/x.png"));
         assert!(!is_mangadex("https://notmangadex.org/x.png"));
+    }
+
+    // These fake servers only answer when the query is exactly right,
+    // so a misspelled name turns into a 404.
+    #[tokio::test]
+    async fn search_asks_for_authors_and_covers() {
+        let api = MockServer::start().await;
+        Mock::given(path("/manga"))
+            .and(query_param("title", "Spice & Wolf"))
+            .and(query_param("includes[]", "author"))
+            .and(query_param("includes[]", "cover_art"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": [] })))
+            .mount(&api)
+            .await;
+
+        let mut core = Core::new().unwrap();
+        core.base_url = api.uri();
+
+        assert!(core.search_manga("Spice & Wolf", None, None).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn chapter_list_asks_for_groups_in_order() {
+        let api = MockServer::start().await;
+        Mock::given(path("/manga/manga-1/feed"))
+            .and(query_param("translatedLanguage[]", "en"))
+            .and(query_param("order[chapter]", "asc"))
+            .and(query_param("includes[]", "scanlation_group"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(json!({ "data": [], "total": 0 })),
+            )
+            .mount(&api)
+            .await;
+
+        let mut core = Core::new().unwrap();
+        core.base_url = api.uri();
+
+        assert!(core.fetch_chapters("manga-1", "en", None).await.is_ok());
     }
 }

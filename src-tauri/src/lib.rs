@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use sabiyomi_core::{
     library::{Library, ReadProgress},
     manga::{ChapterSummary, MangaSummary},
-    mangadex::{client::Core, download},
+    mangadex::{client::Core, cover, download},
 };
 use tauri::{Manager, State};
 
@@ -31,6 +31,16 @@ async fn download_chapter(
     chapter: ChapterSummary,
 ) -> Result<Vec<PathBuf>, String> {
     download::download_chapter(&state.core, &state.library, &manga, &chapter)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn download_cover(
+    state: State<'_, AppState>,
+    manga: MangaSummary,
+) -> Result<Option<PathBuf>, String> {
+    cover::download_cover(&state.core, &state.library, &manga)
         .await
         .map_err(|e| e.to_string())
 }
@@ -111,6 +121,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             download_chapter,
+            download_cover,
             load_progress,
             save_progress,
             search_manga,

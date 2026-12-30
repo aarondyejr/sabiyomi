@@ -4,6 +4,7 @@
     import {
         type ChapterSummary,
         fetchChapters,
+        getCover,
         listLibrary,
         listLibraryChapters,
         type MangaSummary,
@@ -16,6 +17,9 @@
 
     let title = $state("");
     let results = $state<MangaSummary[]>([]);
+    // Cover addresses by manga ID. Missing or null means there's nothing to show.
+    let covers = $state<Record<string, string | null>>({});
+    let searching = $state(false);
     let manga = $state<MangaSummary | null>(null);
     let chapters = $state<ChapterSummary[]>([]);
     let error = $state("");
@@ -36,11 +40,27 @@
         error = "";
         manga = null;
 
+        await showResults(() => searchManga(title, {limit: 20}), false);
+    }
+
+    // Keeps the skeleton up until the covers are ready too. One that fails
+    // is left out, instead of spoiling the rest.
+    async function showResults(load: () => Promise<MangaSummary[]>, fromLibrary: boolean) {
+        searching = true;
+
         try {
-            results = await searchManga(title, {limit: 20});
-            offline = false;
+            const found = await load();
+            const entries = await Promise.all(
+                found.map(async (item) => [item.id, await getCover(item).catch(() => null)] as const),
+            );
+
+            covers = Object.fromEntries(entries);
+            results = found;
+            offline = fromLibrary;
         } catch (e) {
             error = String(e);
+        } finally {
+            searching = false;
         }
     }
 
@@ -48,12 +68,7 @@
         error = "";
         manga = null;
 
-        try {
-            results = await listLibrary();
-            offline = true;
-        } catch (e) {
-            error = String(e);
-        }
+        await showResults(listLibrary, true);
     }
 
     async function pick(picked: MangaSummary) {
@@ -131,7 +146,13 @@
 
         {#if error}<p class="text-red-400">{error}</p>{/if}
 
-        {#if manga}
+        {#if searching}
+            <ul>
+                {#each {length: 6}, i (i)}
+                    <li class="my-2 h-24 w-64 animate-pulse bg-zinc-800"></li>
+                {/each}
+            </ul>
+        {:else if manga}
             <button class="underline" onclick={() => (manga = null)}>Results</button>
             <h2>{manga.title}: {chapters.length} chapters</h2>
             <p>{manga.authors.join(", ") || "Unknown author"} ({manga.status})</p>
@@ -154,7 +175,10 @@
         {:else}
             <ul>
                 {#each results as result (result.id)}
-                    <li>
+                    <li class="my-2 flex items-center gap-2">
+                        {#if covers[result.id]}
+                            <img alt="" class="h-24" src={covers[result.id]}/>
+                        {/if}
                         <button class="underline" onclick={() => pick(result)}>{result.title}</button>
                     </li>
                 {/each}

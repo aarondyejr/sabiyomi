@@ -96,8 +96,12 @@ pub struct Relationship {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RelationshipAttributes {
+    /// For authors and scanlation groups.
     pub name: Option<String>,
+    /// For cover art.
+    pub file_name: Option<String>,
 }
 
 impl ChapterAttributes {
@@ -142,6 +146,7 @@ impl MangaResponse {
             .to_string();
 
         let authors = self.author_names();
+        let cover = self.cover_filename();
         let description = self
             .attributes
             .description(preferred_lang)
@@ -152,6 +157,7 @@ impl MangaResponse {
             title,
             status: self.attributes.status,
             description,
+            cover,
             authors,
         }
     }
@@ -162,6 +168,13 @@ impl MangaResponse {
             .filter(|r| r.kind == "author")
             .filter_map(|r| r.attributes.as_ref()?.name.clone())
             .collect()
+    }
+
+    pub fn cover_filename(&self) -> Option<String> {
+        self.relationships
+            .iter()
+            .filter(|r| r.kind == "cover_art")
+            .find_map(|r| r.attributes.as_ref()?.file_name.clone())
     }
 }
 
@@ -263,6 +276,7 @@ mod tests {
             kind: String::from(kind),
             attributes: name.map(|name| RelationshipAttributes {
                 name: Some(String::from(name)),
+                file_name: None,
             }),
         }
     }
@@ -385,5 +399,29 @@ mod tests {
         };
 
         assert_eq!(chapter.group_names(), ["Group A", "Group B"]);
+    }
+
+    // Goes through real JSON, so it also checks the name `fileName`.
+    #[test]
+    fn finds_the_cover_among_other_relationships() {
+        let mut manga: MangaResponse = serde_json::from_value(serde_json::json!({
+            "id": "manga-1",
+            "attributes": {
+                "title": { "en": "Title" },
+                "altTitles": [],
+                "description": {},
+                "status": "ongoing"
+            },
+            "relationships": [
+                { "id": "1", "type": "author", "attributes": { "name": "Author" } },
+                { "id": "2", "type": "cover_art", "attributes": { "fileName": "cover.jpg" } }
+            ]
+        }))
+        .unwrap();
+
+        assert_eq!(manga.cover_filename().as_deref(), Some("cover.jpg"));
+
+        manga.relationships.pop();
+        assert_eq!(manga.cover_filename(), None);
     }
 }

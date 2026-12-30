@@ -7,6 +7,8 @@ pub struct MangaSummary {
     pub title: String,
     pub description: Option<String>,
     pub status: String,
+    /// The cover's filename on MangaDex.
+    pub cover: Option<String>,
     #[sqlx(skip)]
     pub authors: Vec<String>,
 }

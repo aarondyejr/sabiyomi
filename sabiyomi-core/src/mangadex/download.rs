@@ -400,6 +400,7 @@ mod tests {
             title: String::from("Manga"),
             description: None,
             status: String::from("ongoing"),
+            cover: None,
             authors: Vec::new(),
         }
     }

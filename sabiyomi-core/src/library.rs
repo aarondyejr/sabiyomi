@@ -13,6 +13,7 @@ use crate::{
 pub struct Library {
     pool: SqlitePool,
     download_folder: PathBuf,
+    cover_folder: PathBuf,
     chapter_locks: Mutex<HashMap<String, Arc<Mutex<()>>>>,
 }
 
@@ -32,6 +33,7 @@ impl Library {
         Ok(Self {
             pool: open(&path.join("library.db")).await?,
             download_folder: path.join("downloads"),
+            cover_folder: path.join("covers"),
             chapter_locks: Default::default(),
         })
     }
@@ -53,14 +55,19 @@ impl Library {
         self.download_folder.join(chapter_id)
     }
 
+    /// Where a manga's cover goes, whether or not it's there yet.
+    pub fn get_cover_path(&self, manga_id: &str, filename: &str) -> PathBuf {
+        self.cover_folder.join(manga_id).join(filename)
+    }
+
     pub async fn save_manga(&self, summary: &MangaSummary) -> Result<()> {
         let mut tx = self.pool.begin().await?;
 
         sqlx::query(
       r#"
-INSERT INTO manga (manga_id, title, description, status) VALUES (?, ?, ?, ?) ON CONFLICT (manga_id) DO UPDATE SET title=excluded.title, description=excluded.description, status=excluded.status
+INSERT INTO manga (manga_id, title, description, status, cover) VALUES (?, ?, ?, ?, ?) ON CONFLICT (manga_id) DO UPDATE SET title=excluded.title, description=excluded.description, status=excluded.status, cover=excluded.cover
 "#,
-    ).bind(&summary.id).bind(&summary.title).bind(&summary.description).bind(&summary.status).execute(&mut *tx).await?;
+    ).bind(&summary.id).bind(&summary.title).bind(&summary.description).bind(&summary.status).bind(&summary.cover).execute(&mut *tx).await?;
 
         sqlx::query("DELETE FROM manga_authors WHERE manga_id = ?")
             .bind(&summary.id)
@@ -120,7 +127,7 @@ INSERT INTO manga (manga_id, title, description, status) VALUES (?, ?, ?, ?) ON 
 
     pub async fn list_manga(&self) -> Result<Vec<MangaSummary>> {
         let mut mangas = sqlx::query_as::<_, MangaSummary>(
-            r#"SELECT manga_id AS id, title, description, status
+            r#"SELECT manga_id AS id, title, description, status, cover
 FROM manga
 WHERE EXISTS (SELECT 1 FROM downloads WHERE downloads.manga_id = manga.manga_id)
 ORDER BY title COLLATE NOCASE"#,
@@ -262,6 +269,7 @@ mod tests {
             title: String::from(title),
             description: Some(String::from("A description")),
             status: String::from("ongoing"),
+            cover: Some(String::from("cover.jpg")),
             authors: authors.iter().map(|name| name.to_string()).collect(),
         }
     }
@@ -481,6 +489,8 @@ mod tests {
         assert_eq!(listed[0].id, "m-2");
         assert_eq!(listed[0].authors, ["B"]);
         assert_eq!(listed[1].authors, ["A"]);
+        assert_eq!(listed[0].cover.as_deref(), Some("cover.jpg"));
+        assert_eq!(listed[0].status, "ongoing");
     }
 
     #[tokio::test]
