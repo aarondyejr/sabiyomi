@@ -78,6 +78,7 @@ impl Core {
                 ("limit", &limit.to_string()),
                 ("includes[]", "author"),
                 ("includes[]", "cover_art"),
+                ("order[relevance]", "desc"),
             ])
             .send()
             .await?

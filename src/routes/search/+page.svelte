@@ -1,35 +1,29 @@
 <script lang="ts">
-    import {invoke} from "@tauri-apps/api/core";
+    import {page} from "$app/state";
+    import {searchManga} from "../../lib/api";
+    import MangaCard from "../../lib/MangaCard.svelte";
 
-    type MangaSummary = { id: string; title: string };
-
-    let title = $state("");
-    let results = $state<MangaSummary[]>([]);
-    let error = $state("");
-
-    async function search(event: SubmitEvent) {
-        event.preventDefault();
-        error = "";
-
-        try {
-            results = await invoke<MangaSummary[]>("search_manga", {title, limit: 20});
-        } catch (e) {
-            error = String(e);
-        }
-    }
+    const query = $derived(page.url.searchParams.get("q")?.trim() ?? "");
 </script>
 
-<a href="/">Reader</a>
+<div class="px-4 py-8 sm:px-6 lg:px-8">
+    {#if query}
+        <h1 class="mb-6 text-3xl font-black tracking-tight">Results for “{query}”</h1>
 
-<form onsubmit={search}>
-    <input aria-label="Title" bind:value={title}/>
-    <button type="submit">Search</button>
-</form>
-
-{#if error}<p>{error}</p>{/if}
-
-<ul>
-    {#each results as manga (manga.id)}
-        <li>{manga.title} ({manga.id})</li>
-    {/each}
-</ul>
+        {#await searchManga(query, {limit: 20})}
+            <p class="text-on-surface-variant">Searching...</p>
+        {:then results}
+            <ul class="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-x-5 gap-y-8">
+                {#each results as manga (manga.id)}
+                    <MangaCard manga={manga}/>
+                {:else}
+                    <li class="col-span-full text-on-surface-variant">No manga found.</li>
+                {/each}
+            </ul>
+        {:catch error}
+            <p class="text-error">{error}</p>
+        {/await}
+    {:else}
+        <p class="text-on-surface-variant">Search for a manga to see results here.</p>
+    {/if}
+</div>

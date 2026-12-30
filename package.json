@@ -14,8 +14,11 @@
   },
   "license": "MIT",
   "dependencies": {
+    "@fontsource/zen-kaku-gothic-new": "^6.0.1",
+    "@iconify-json/lucide": "^1.2.170",
     "@tauri-apps/api": "^2",
-    "@tauri-apps/plugin-opener": "^2"
+    "@tauri-apps/plugin-opener": "^2",
+    "sv5ui": "^2.12.1"
   },
   "devDependencies": {
     "@sveltejs/adapter-static": "^4.0.0",
@@ -30,5 +33,13 @@
     "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",
     "vite": "^8.4.0"
+  },
+  "overrides": {
+    "sv5ui": {
+      "@sveltejs/kit": "$@sveltejs/kit"
+    },
+    "runed": {
+      "@sveltejs/kit": "$@sveltejs/kit"
+    }
   }
 }

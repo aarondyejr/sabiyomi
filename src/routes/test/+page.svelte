@@ -9,9 +9,9 @@
         listLibraryChapters,
         type MangaSummary,
         searchManga,
-    } from "../lib/api";
-    import {findNextChapter} from "../lib/next-chapter";
-    import {Reader} from "../lib/reader.svelte";
+    } from "../../lib/api";
+    import {findNextChapter} from "../../lib/next-chapter";
+    import {Reader} from "../../lib/reader.svelte.js";
 
     const reader = new Reader();
 
