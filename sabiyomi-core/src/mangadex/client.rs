@@ -114,7 +114,6 @@ impl Core {
         Ok(result.data.into_summary(preferred_lang))
     }
 
-    // TODO: review changes (now loops over fetch_chapter_batch)
     /// Every chapter in one language, or just the first `limit`.
     pub async fn fetch_chapters(
         &self,
@@ -142,7 +141,6 @@ impl Core {
         }
     }
 
-    // TODO: review changes (the request itself, moved out of fetch_chapters)
     /// One part of the list, to show some before the rest has loaded.
     pub async fn fetch_chapter_batch(
         &self,

@@ -151,7 +151,6 @@ async fn save_progress(
         .map_err(AppError::from)
 }
 
-// TODO: review changes (new command)
 #[tauri::command]
 async fn fetch_chapter_batch(
     state: State<'_, AppState>,

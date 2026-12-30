@@ -18,7 +18,6 @@ pub struct SearchResults {
     pub total: u32,
 }
 
-// TODO: review changes (one part of the list, plus the total)
 #[derive(Debug, Serialize)]
 pub struct ChapterBatch {
     pub chapters: Vec<ChapterSummary>,
