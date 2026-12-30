@@ -1,8 +1,10 @@
 mod error;
+mod startup;
 
 use std::{collections::HashMap, path::PathBuf};
 
 use sabiyomi_core::{
+    error::CoreError,
     library::{LastRead, Library, ReadProgress},
     manga::{ChapterBatch, ChapterSummary, MangaSummary, SearchResults},
     mangadex::{
@@ -12,7 +14,7 @@ use sabiyomi_core::{
     },
 };
 use serde::Serialize;
-use tauri::{Manager, State, ipc::Channel};
+use tauri::{Manager, State, WebviewWindowBuilder, ipc::Channel};
 
 use crate::error::AppError;
 
@@ -184,18 +186,33 @@ struct AppState {
     library: Library,
 }
 
+impl AppState {
+    async fn new(data_folder: PathBuf) -> Result<Self, CoreError> {
+        Ok(Self {
+            library: Library::new(data_folder).await?,
+            core: Core::new()?,
+        })
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
             let data_folder = app.path().app_data_dir()?;
 
-            let library = tauri::async_runtime::block_on(Library::new(data_folder))?;
+            match tauri::async_runtime::block_on(AppState::new(data_folder.clone())) {
+                Ok(state) => app.manage(state),
+                Err(e) => {
+                    startup::show_error_and_exit(&e, &data_folder);
+                    return Ok(());
+                }
+            };
 
-            app.manage(AppState {
-                core: Core::new()?,
-                library,
-            });
+            // Made here instead of by Tauri, so there's no empty window if the library won't open.
+            for window in &app.config().app.windows {
+                WebviewWindowBuilder::from_config(app.handle(), window)?.build()?;
+            }
 
             Ok(())
         })

@@ -12,6 +12,7 @@
   "app": {
     "windows": [
       {
+        "create": false,
         "title": "Sabiyomi",
         "maximized": true,
         "backgroundColor": "#261313"

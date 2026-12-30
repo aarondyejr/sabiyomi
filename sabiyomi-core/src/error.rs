@@ -71,6 +71,14 @@ impl CoreError {
         }
     }
 
+    /// True if a newer Sabiyomi has already changed this library.
+    pub fn is_from_newer_version(&self) -> bool {
+        matches!(
+            self,
+            Self::MigrateError(sqlx::migrate::MigrateError::VersionMissing(_))
+        )
+    }
+
     /// The message with every cause behind it, for bug reports.
     pub fn details(&self) -> String {
         let mut details = self.to_string();
