@@ -163,7 +163,23 @@ pub async fn fetch_page_with_retry(
         let timer = std::time::Instant::now();
 
         match core.fetch_page(&url).await {
-            Ok(bytes) => return Ok(bytes),
+            Ok(page) => {
+                let payload = ReportPayload {
+                    url,
+                    success: true,
+                    cached: page.cached,
+                    bytes: page.bytes.len() as i64,
+                    duration: timer.elapsed().as_millis(),
+                };
+
+                // Sent in the background, so nobody waits for it to see a page.
+                let core = core.clone();
+                tokio::spawn(async move {
+                    let _ = core.report_server(payload).await;
+                });
+
+                return Ok(page.bytes);
+            }
             Err(CoreError::Reqwest(e)) => {
                 let status = e.status();
 
@@ -216,7 +232,7 @@ mod tests {
     use tempfile::{TempDir, tempdir};
     use wiremock::{
         Mock, MockServer, ResponseTemplate,
-        matchers::{method, path},
+        matchers::{body_partial_json, method, path},
     };
 
     use super::*;
@@ -280,6 +296,7 @@ mod tests {
 
         Mock::given(method("POST"))
             .and(path("/report"))
+            .and(body_partial_json(json!({ "success": false })))
             .respond_with(ResponseTemplate::new(200))
             .expect(reports)
             .mount(&api)
@@ -465,5 +482,39 @@ mod tests {
                 assert_eq!(result.unwrap().len(), 1);
             }
         }
+    }
+
+    #[tokio::test]
+    async fn success_is_reported_with_its_details() {
+        let good = image_server(
+            ResponseTemplate::new(200)
+                .set_body_bytes(b"image")
+                .insert_header("X-Cache", "HIT"),
+            1,
+        )
+        .await;
+        let (api, core) = fake_mangadex(&good.uri(), 0, 0).await;
+        let current_server = Mutex::new(good.uri());
+
+        fetch_page_with_retry(&core, &current_server, "abc", "1.png", "chapter-1", 1)
+            .await
+            .unwrap();
+
+        // The report is sent in the background, so give it a moment to arrive.
+        let mut requests = Vec::new();
+        for _ in 0..100 {
+            requests = api.received_requests().await.unwrap();
+            if !requests.is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+
+        assert_eq!(requests.len(), 1);
+        let report: serde_json::Value = requests[0].body_json().unwrap();
+        assert_eq!(report["url"], format!("{}/data/abc/1.png", good.uri()));
+        assert_eq!(report["success"], true);
+        assert_eq!(report["cached"], true);
+        assert_eq!(report["bytes"], 5);
     }
 }

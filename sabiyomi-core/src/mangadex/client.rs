@@ -1,7 +1,13 @@
 use std::time::Duration;
 
 use reqwest::Client;
+#[allow(unused_imports)]
+use serde_json::json;
 use url::Url;
+#[allow(unused_imports)]
+use wiremock::matchers::{path, query_param};
+#[allow(unused_imports)]
+use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use crate::{
     error::Result,
@@ -9,6 +15,12 @@ use crate::{
     mangadex::responses::{ChapterResponse, FeedResponse, ReportPayload, SearchResponse},
 };
 
+pub struct FetchedPage {
+    pub bytes: Vec<u8>,
+    pub cached: bool,
+}
+
+#[derive(Clone)]
 pub struct Core {
     pub client: Client,
     pub base_url: String,
@@ -40,16 +52,17 @@ impl Core {
             .await?)
     }
 
-    pub async fn fetch_page(&self, url: &str) -> Result<Vec<u8>> {
-        Ok(self
-            .client
-            .get(url)
-            .send()
-            .await?
-            .error_for_status()?
-            .bytes()
-            .await?
-            .to_vec())
+    pub async fn fetch_page(&self, url: &str) -> Result<FetchedPage> {
+        let response = self.client.get(url).send().await?.error_for_status()?;
+
+        // Read this first, because `bytes()` uses up the response.
+        let cached = response
+            .headers()
+            .get("X-Cache")
+            .is_some_and(|value| value.as_bytes().starts_with(b"HIT"));
+        let bytes = response.bytes().await?.to_vec();
+
+        Ok(FetchedPage { bytes, cached })
     }
 
     pub async fn search_manga(
