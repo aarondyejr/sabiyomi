@@ -1,7 +1,7 @@
-use std::path::PathBuf;
+use std::{collections::HashMap, path::PathBuf};
 
 use sabiyomi_core::{
-    library::{Library, ReadProgress},
+    library::{LastRead, Library, ReadProgress},
     manga::{ChapterSummary, MangaSummary},
     mangadex::{client::Core, cover, download},
 };
@@ -110,6 +110,27 @@ async fn load_progress(
 }
 
 #[tauri::command]
+async fn list_progress(
+    state: State<'_, AppState>,
+    chapter_ids: Vec<String>,
+) -> Result<HashMap<String, ReadProgress>, String> {
+    state
+        .library
+        .list_progress(&chapter_ids)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn list_last_read(state: State<'_, AppState>) -> Result<Vec<LastRead>, String> {
+    state
+        .library
+        .list_last_read()
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 async fn save_progress(
     state: State<'_, AppState>,
     chapter_id: String,
@@ -166,7 +187,9 @@ pub fn run() {
             fetch_chapters,
             list_library,
             list_library_chapters,
-            get_manga
+            get_manga,
+            list_last_read,
+            list_progress,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

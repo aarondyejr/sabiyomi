@@ -169,6 +169,9 @@ export class Reader {
             // A different total means the chapter changed, so start over.
             this.page = progress?.total === download.total ? progress.page : 0;
             this.#download = download;
+
+            // There's no page to turn here, which is what normally saves your place.
+            if (this.total === 1 && !progress) this.#saveSoon();
         } catch (e) {
             if (request === this.#request) this.#openError = String(e);
         } finally {

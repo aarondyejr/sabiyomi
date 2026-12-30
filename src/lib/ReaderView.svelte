@@ -11,9 +11,11 @@
         manga: MangaSummary,
         chapter: ChapterSummary
         chapters: ChapterSummary[]
+        /** Start on the end screen, to pick a group for the next chapter. */
+        startFinished?: boolean
     }
 
-    const {manga, chapter, chapters}: ReaderProps = $props();
+    const {manga, chapter, chapters, startFinished = false}: ReaderProps = $props();
 
     const reader = new Reader();
 
@@ -32,7 +34,7 @@
 
     $effect(() => {
         reader.open(manga, chapter)
-        finished = false
+        finished = startFinished
     })
 
     $effect(() => {

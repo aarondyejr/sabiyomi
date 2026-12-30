@@ -6,6 +6,7 @@
     import {Button, Header, Input} from 'sv5ui';
     import {Suggestions} from "../lib/search.svelte.ts";
     import {goto} from "$app/navigation";
+    import {page} from "$app/state";
 
     let menuOpen = $state(false)
 
@@ -17,9 +18,10 @@
 </script>
 
 <Header title="Sabiyomi" to="/"
-        ui={{container: "max-w-none", center: "flex"}}>
+        ui={{container: "max-w-none", left: "flex-1 gap-4", center: "flex", right: "flex-1"}}>
     {#snippet left()}
-        <Button href="/" color="secondary" leadingIcon="lucide:library" label="Library" variant="ghost">Library</Button>
+        <Button href="/" color="secondary" leadingIcon="lucide:library" label="Library" variant="ghost"
+                active={page.url.pathname === "/"} activeVariant="soft"/>
     {/snippet}
 
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -47,10 +49,10 @@
 
         goto(`/search?q=${encodeURIComponent(search)}`)
     }}>
-        <Input aria-label="Search your manga here" autocomplete="off" bind:value={suggestions.query} color="secondary"
+        <Input aria-label="Search MangaDex" autocomplete="off" bind:value={suggestions.query} color="secondary"
                leadingIcon="lucide:search"
                name="search"
-               placeholder="Highschool DxD"
+               placeholder="Search MangaDex"
                ui={{base: "focus:ring-1 focus:ring-outline"}}
                variant="soft"/>
 
@@ -76,21 +78,17 @@
                     See all results
                 </button>
             </div>
-            <!--            <ul class="absolute inset-x-0 top-full mt-2 overflow-hidden rounded-md bg-surface-container-high shadow-xl shadow-black/50 ring ring-outline-variant">-->
-            <!--                {#each suggestions.results as result (result.id)}-->
-            <!--                    <li>{result.title}</li>-->
-            <!--                {/each}-->
-            <!--            </ul>-->
         {/if}
     </form>
 
-    {#snippet right()}
-        <Button>Login</Button>
-    {/snippet}
 </Header>
 
-<!--<header class="sticky top-0 z-20 flex h-16 items-center gap-6 border-b border-outline-variant bg-surface px-6">-->
+<main class="flex-1">
+    {@render children()}
+</main>
 
-<!--</header>-->
-
-{@render children()}
+<footer class="border-t border-outline-variant px-4 py-5 text-sm text-on-surface-variant sm:px-6 lg:px-8">
+    Manga from <a class="text-on-surface underline underline-offset-4 hover:text-primary" href="https://mangadex.org"
+                  rel="noreferrer" target="_blank">MangaDex</a>, translated by the groups named on each chapter.
+    Sabiyomi isn't affiliated with MangaDex.
+</footer>

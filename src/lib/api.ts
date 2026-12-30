@@ -40,6 +40,15 @@ export type ReadProgress = {
     total: number;
 };
 
+/** The chapter you read most recently in a manga, and how far you got. */
+export type LastRead = {
+    mangaId: string;
+    chapterId: string;
+    /** Counts from 0. */
+    page: number;
+    total: number;
+};
+
 // Every function here throws a string if Rust returns an error.
 
 // Online: these ask MangaDex.
@@ -107,5 +116,29 @@ export function loadProgress(chapterId: string): Promise<ReadProgress | null> {
 }
 
 export function saveProgress(chapterId: string, progress: ReadProgress): Promise<void> {
-    return invoke("save_progress", {chapterId, progress});
+    const save = invoke<void>("save_progress", {chapterId, progress});
+    // Only for waiting on. Whoever called this still gets the error.
+    lastSave = save.catch(() => {});
+    return save;
 }
+
+/** One per manga in the library, leaving out any you haven't started. */
+export async function listLastRead(): Promise<LastRead[]> {
+    await savesToFinish();
+    return invoke("list_last_read");
+}
+
+/** Progress for several chapters at once, by chapter ID. Leaves out unread ones. */
+export async function listProgress(chapterIds: string[]): Promise<Record<string, ReadProgress>> {
+    await savesToFinish();
+    return invoke("list_progress", {chapterIds});
+}
+
+// Leaving the reader saves your place while the next page is already loading,
+// so this gives that a chance to start, then to finish.
+async function savesToFinish() {
+    await new Promise((resolve) => setTimeout(resolve));
+    await lastSave;
+}
+
+let lastSave: Promise<void> = Promise.resolve();

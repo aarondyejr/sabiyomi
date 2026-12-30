@@ -49,3 +49,11 @@
     --color-success-container: oklch(0.38 0.05 180);
     --color-on-success-container: oklch(0.9 0.05 178);
 }
+
+/* Keeps the footer at the bottom of the window on short pages. This is the
+   wrapper in app.html that SvelteKit puts everything in. */
+#app {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+}

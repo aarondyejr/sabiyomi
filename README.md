@@ -4,7 +4,8 @@ A free manga reader for your desktop, built with Rust, Tauri and SvelteKit.
 
 *Sabi* (錆, rust) + *yomi* (読み, reading).
 
-> **Status: early development.** Nothing is ready to use yet. The roadmap below shows what works so far.
+> **Status: early development.** You can search, read and keep manga for offline, but there's no installer yet, so
+> you'll need to build it yourself.
 
 <!-- Add a screenshot here once there is something to show:
 ![Sabiyomi reading view](docs/screenshot.png)
@@ -12,12 +13,12 @@ A free manga reader for your desktop, built with Rust, Tauri and SvelteKit.
 
 ## Roadmap
 
-- [ ] Download a chapter's pages by chapter ID
-- [ ] Reading view with page preloading
-- [ ] Remember your place in each chapter
-- [ ] Disk cache for pages
-- [ ] Refresh expired image server URLs automatically
-- [ ] Search MangaDex and browse chapters
+- [x] Download a chapter's pages by chapter ID
+- [x] Reading view with page preloading
+- [x] Remember your place in each chapter
+- [x] Disk cache for pages
+- [x] Refresh expired image server URLs automatically
+- [x] Search MangaDex and browse chapters
 - [ ] Open local CBZ files
 
 ## Install

@@ -28,6 +28,16 @@ pub struct ReadProgress {
     pub total: i64,
 }
 
+/// The chapter you read most recently in a manga, and how far you got.
+#[derive(Debug, PartialEq, FromRow, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LastRead {
+    pub manga_id: String,
+    pub chapter_id: String,
+    pub page: i64,
+    pub total: i64,
+}
+
 impl Library {
     pub async fn new(path: PathBuf) -> Result<Self> {
         Ok(Self {
@@ -262,10 +272,57 @@ ORDER BY title COLLATE NOCASE"#,
     pub async fn save_progress(&self, chapter_id: &str, progress: &ReadProgress) -> Result<()> {
         sqlx::query(
       r#"
-INSERT INTO progress (chapter_id, page, total) VALUES (?,?,?) ON CONFLICT (chapter_id) DO UPDATE SET page=excluded.page, total=excluded.total"#,
+INSERT INTO progress (chapter_id, page, total, read_at)
+VALUES (?, ?, ?, CAST(unixepoch('subsec') * 1000 AS INTEGER))
+ON CONFLICT (chapter_id) DO UPDATE SET page=excluded.page, total=excluded.total, read_at=excluded.read_at"#,
     ).bind(chapter_id).bind(progress.page).bind(progress.total).execute(&self.pool).await?;
 
         Ok(())
+    }
+
+    /// Progress for several chapters at once, by chapter ID. Leaves out any
+    /// that were never read.
+    pub async fn list_progress(
+        &self,
+        chapter_ids: &[String],
+    ) -> Result<HashMap<String, ReadProgress>> {
+        // Sent as one JSON list, because SQLite can't take a list of values.
+        let rows: Vec<(String, i64, i64)> = sqlx::query_as(
+            r#"
+SELECT chapter_id, page, total
+FROM progress
+WHERE chapter_id IN (SELECT value FROM json_each(?))"#,
+        )
+        .bind(serde_json::to_string(chapter_ids)?)
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok(rows
+            .into_iter()
+            .map(|(id, page, total)| (id, ReadProgress { page, total }))
+            .collect())
+    }
+
+    /// One per manga in the library, leaving out any you haven't started.
+    pub async fn list_last_read(&self) -> Result<Vec<LastRead>> {
+        // Numbers each manga's chapters from the most recently read, then keeps
+        // number 1. Without a `read_at`, the furthest chapter is the best guess.
+        Ok(sqlx::query_as::<_, LastRead>(
+            r#"
+SELECT manga_id, chapter_id, page, total
+FROM (
+    SELECT downloads.manga_id, progress.chapter_id, progress.page, progress.total,
+        ROW_NUMBER() OVER (
+            PARTITION BY downloads.manga_id
+            ORDER BY progress.read_at DESC, CAST(downloads.chapter_number AS REAL) DESC
+        ) AS recency
+    FROM progress
+    JOIN downloads ON downloads.chapter_id = progress.chapter_id
+)
+WHERE recency = 1"#,
+        )
+        .fetch_all(&self.pool)
+        .await?)
     }
 }
 
@@ -541,6 +598,99 @@ mod tests {
         assert_eq!(listed[1].authors, ["A"]);
         assert_eq!(listed[0].cover.as_deref(), Some("cover.jpg"));
         assert_eq!(listed[0].status, "ongoing");
+    }
+
+    #[tokio::test]
+    async fn lists_progress_for_just_the_chapters_asked_for() {
+        let (_dir, library) = test_library().await;
+        for (id, page) in [("a", 1), ("b", 2), ("other", 3)] {
+            read(&library, id, page).await;
+        }
+
+        let asked = ["a", "b", "never-read"].map(String::from);
+        let progress = library.list_progress(&asked).await.unwrap();
+
+        assert_eq!(progress.len(), 2);
+        assert_eq!(progress["a"].page, 1);
+        assert_eq!(progress["b"].page, 2);
+        assert_eq!(progress["b"].total, 20);
+        assert!(library.list_progress(&[]).await.unwrap().is_empty());
+    }
+
+    // Downloads chapters `numbers` of a manga, with IDs like "m-1-12".
+    async fn download(library: &Library, manga_id: &str, numbers: &[&str]) {
+        let mut manga = manga("Manga", &[]);
+        manga.id = String::from(manga_id);
+        library.save_manga(&manga).await.unwrap();
+
+        let saved = saved_with_files(library, &["001.png"]);
+        for number in numbers {
+            let mut chapter = chapter(&["A"]);
+            chapter.id = format!("{manga_id}-{number}");
+            chapter.chapter_number = Some(number.to_string());
+            library
+                .save_chapter(manga_id, &chapter, &saved)
+                .await
+                .unwrap();
+        }
+    }
+
+    async fn read(library: &Library, chapter_id: &str, page: i64) {
+        // The clock only counts milliseconds, so make sure one goes by.
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        library
+            .save_progress(chapter_id, &ReadProgress { page, total: 20 })
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn last_read_is_the_latest_chapter_of_each_manga() {
+        let (_dir, library) = test_library().await;
+        download(&library, "m-1", &["1", "2", "10"]).await;
+        download(&library, "m-2", &["5"]).await;
+        download(&library, "never-opened", &["1"]).await;
+
+        read(&library, "m-1-10", 3).await;
+        read(&library, "m-1-1", 19).await;
+        read(&library, "m-2-5", 7).await;
+        // Going back to an earlier chapter counts, even though 10 is further.
+        read(&library, "m-1-2", 4).await;
+        // Not downloaded, so it isn't in the library.
+        read(&library, "elsewhere", 1).await;
+
+        let mut last_read = library.list_last_read().await.unwrap();
+        last_read.sort_by(|a, b| a.manga_id.cmp(&b.manga_id));
+
+        let expected =
+            [("m-1", "m-1-2", 4), ("m-2", "m-2-5", 7)].map(|(manga, chapter, page)| LastRead {
+                manga_id: String::from(manga),
+                chapter_id: String::from(chapter),
+                page,
+                total: 20,
+            });
+        assert_eq!(last_read, expected);
+    }
+
+    #[tokio::test]
+    async fn progress_from_before_read_at_uses_the_furthest_chapter() {
+        let (_dir, library) = test_library().await;
+        download(&library, "m-1", &["9", "10", "2"]).await;
+        for number in ["9", "10", "2"] {
+            read(&library, &format!("m-1-{number}"), 1).await;
+        }
+        sqlx::query("UPDATE progress SET read_at = NULL")
+            .execute(&library.pool)
+            .await
+            .unwrap();
+
+        let last_read = library.list_last_read().await.unwrap();
+        assert_eq!(last_read[0].chapter_id, "m-1-10");
+
+        // Anything read since then comes first.
+        read(&library, "m-1-2", 5).await;
+        let last_read = library.list_last_read().await.unwrap();
+        assert_eq!(last_read[0].chapter_id, "m-1-2");
     }
 
     #[tokio::test]
