@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "sabiyomi",
+  "productName": "Sabiyomi",
   "version": "0.1.0",
   "identifier": "com.dyeaa.sabiyomi",
   "build": {
@@ -31,7 +31,13 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["nsis", "appimage", "deb"],
+    "publisher": "Aaron Dye",
+    "copyright": "Copyright (C) 2026 Aaron Dye",
+    "license": "GPL-3.0-or-later",
+    "homepage": "https://github.com/aarondyejr/sabiyomi",
+    "category": "Entertainment",
+    "shortDescription": "A free desktop manga reader",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

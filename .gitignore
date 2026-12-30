@@ -12,3 +12,4 @@ vite.config.ts.timestamp-*
 .vscode/
 target/
 downloads/
+Claude outputs/

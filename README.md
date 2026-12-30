@@ -4,8 +4,8 @@ A free manga reader for your desktop, built with Rust, Tauri and SvelteKit.
 
 *Sabi* (錆, rust) + *yomi* (読み, reading).
 
-> **Status: early development.** You can search, read and keep manga for offline, but there's no installer yet, so
-> you'll need to build it yourself.
+> **Status: early development.** You can search, read and keep manga for offline. Expect some rough edges, and please
+> [report any problems](https://github.com/aarondyejr/sabiyomi/issues) you run into.
 
 <!-- Add a screenshot here once there is something to show:
 ![Sabiyomi reading view](docs/screenshot.png)
@@ -25,8 +25,24 @@ A free manga reader for your desktop, built with Rust, Tauri and SvelteKit.
 
 ### Download
 
-Ready-made installers will be posted on the [Releases page](https://github.com/aarondyejr/sabiyomi/releases). There
-aren't any yet, so for now you'll need to build it yourself.
+Get the newest version from the [Releases page](https://github.com/aarondyejr/sabiyomi/releases/latest):
+
+| System                 | File                   |
+|------------------------|------------------------|
+| Windows 10 or 11       | ends in `-setup.exe`   |
+| Ubuntu, Debian or Mint | ends in `.deb`         |
+| Other Linux            | ends in `.AppImage`    |
+
+**On Windows**, you'll probably see "Windows protected your PC", because Sabiyomi isn't signed. Click **More info**,
+then **Run anyway**. If you'd rather not, you can build it yourself below.
+
+**On Linux**, you need a system from 2024 or later, such as Ubuntu 24.04. The AppImage has to be made executable first:
+
+```sh
+chmod +x Sabiyomi_*.AppImage
+```
+
+Sabiyomi doesn't update itself yet. To update, install the newer version over the old one. Your library stays.
 
 ### Build it yourself
 
