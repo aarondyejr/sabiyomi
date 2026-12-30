@@ -13,12 +13,9 @@
 
 
 @theme {
-    /* Japanese text falls back to a font the computer already has. */
     --font-sans: 'Zen Kaku Gothic New', 'Yu Gothic UI', 'Hiragino Sans', 'Noto Sans CJK JP', sans-serif;
 }
 
-/* Sabi means rust. The background is red iron oxide, the accent is yellow
-   iron oxide (ochre), the text is newsprint, and "done" is copper patina. */
 .dark {
     --color-surface: oklch(0.215 0.032 22);
     --color-surface-dim: oklch(0.215 0.032 22);
@@ -50,8 +47,7 @@
     --color-on-success-container: oklch(0.9 0.05 178);
 }
 
-/* Keeps the footer at the bottom of the window on short pages. This is the
-   wrapper in app.html that SvelteKit puts everything in. */
+/* Keeps the footer at the bottom on short pages. */
 #app {
     display: flex;
     flex-direction: column;

@@ -1,5 +1,3 @@
-// Works out what to read next in a manga, for the band on its cover and the
-// button on its page.
 import {
     type ChapterSummary,
     fetchChapters,
@@ -10,15 +8,11 @@ import {
 import {findNextChapter, type NearbyChapter} from "./next-chapter";
 
 export type ContinueReading = {
-    /** Like "12.5", or null for a one-shot. */
     chapterNumber: string | null;
-    /** The page you're on, counting from 0. Null if you haven't started it. */
-    page: number | null;
     /** Null if you haven't started it. */
+    page: number | null;
     total: number | null;
-    /** True if your group didn't do this chapter, so you get to pick another. */
     pickGroup: boolean;
-    /** Opens the reader in the right place. */
     href: string;
 };
 
@@ -28,11 +22,8 @@ export function isFinished(progress: ReadProgress): boolean {
 }
 
 /**
- * The chapter you're in the middle of, or the one after it if you finished.
- * Null if there's nothing left to read.
- *
- * Pass `chapters` if you already have all of them. Otherwise this looks through
- * the downloaded ones, and asks MangaDex if that's not enough.
+ * The chapter you're in the middle of, or the next one if you finished it. Null
+ * if there's nothing left. Pass `chapters` if you already have the full list.
  */
 export async function findContinueReading(
     lastRead: LastRead,
@@ -59,7 +50,7 @@ export async function findContinueReading(
         page: null,
         total: null,
         pickGroup: !next.sameGroup,
-        // Picking a group happens on the end screen of the chapter before it.
+        // Groups are picked on the end screen of the chapter before.
         href: next.sameGroup
             ? readerLink(mangaId, next.sameGroup.id)
             : `${readerLink(mangaId, chapterId)}&finished`,
@@ -77,8 +68,7 @@ async function findNext(
 ): Promise<NearbyChapter | null> {
     const next = findNextChapter(downloaded, current);
 
-    // The reader downloads the next chapter ahead of time, so it's usually here.
-    // A bigger jump could mean there's a chapter in between that isn't.
+    // A bigger jump could mean a chapter in between isn't downloaded.
     if (next?.sameGroup) {
         const jump = Number(next.chapterNumber) - Number(current.chapterNumber);
         if (jump <= 1) return next;
@@ -87,13 +77,12 @@ async function findNext(
     try {
         return findNextChapter(await fetchChaptersInTurn(mangaId, current.language), current);
     } catch {
-        // Offline, so a downloaded chapter is the only kind that can be read.
+        // Offline, so only downloaded chapters can be read.
         return next;
     }
 }
 
-// Asks MangaDex about one manga at a time, and only once until the app is
-// restarted. A big library would go over its limits otherwise.
+// One manga at a time, once per launch, to stay under MangaDex's limits.
 const fetched = new Map<string, Promise<ChapterSummary[]>>();
 let queue: Promise<unknown> = Promise.resolve();
 
@@ -104,7 +93,6 @@ function fetchChaptersInTurn(mangaId: string, language: string): Promise<Chapter
 
     const request = queue.then(() => fetchChapters(mangaId, language));
     fetched.set(key, request);
-    // If it failed, the next one still gets its turn, and this can be retried.
     queue = request.catch(() => fetched.delete(key));
     return request;
 }

@@ -1,4 +1,3 @@
-<!-- A manga's chapters, with what you've read and a button to carry on. -->
 <script lang="ts">
     import {Button, Icon} from "sv5ui";
     import {
@@ -16,30 +15,26 @@
     interface ChapterListProps {
         manga: MangaSummary
         chapters: ChapterSummary[]
-        /** True while the reader is on top of this. */
         reading: boolean
-        /** True if there could be more chapters than these. */
         offline: boolean
     }
 
     const {manga, chapters, reading, offline}: ChapterListProps = $props();
 
     let progress = $state<Record<string, ReadProgress>>({});
-    // Undefined until it's known, so the button doesn't change under the mouse.
+    // Undefined until loaded.
     let upNext = $state<ContinueReading | null | undefined>();
     let started = $state(false);
     let caughtUp = $state(false);
 
-    // Whoever translated what you read last.
     let favoriteGroups = $state<string[]>([]);
-    // The chapters whose other versions are showing.
     const expanded = new SvelteSet<string>();
 
     const grouped = $derived(groupChapters(chapters, progress, favoriteGroups));
     const anyDoubles = $derived(grouped.some(({others}) => others.length > 0));
     const first = $derived(grouped.find(({main}) => main.readable)?.main);
 
-    // This stays on the page behind the reader, so look again once that closes.
+    // Loads again when the reader closes.
     $effect(() => {
         if (!reading) load(manga.id, chapters);
     });
@@ -55,11 +50,9 @@
             progress = all;
             started = lastRead !== undefined;
             favoriteGroups = chapters.find((chapter) => chapter.id === lastRead?.chapterId)?.groups ?? [];
-            // Not if that chapter is gone, because then there's no telling.
             caughtUp = !next && chapters.some((chapter) => chapter.id === lastRead?.chapterId);
             upNext = next;
         } catch (e) {
-            // The list still works without it.
             console.error("Couldn't load what you've read:", e);
         }
     }
@@ -124,7 +117,7 @@
 
 <ul class="divide-y divide-outline-variant border-y border-outline-variant">
     {#each grouped as {main, others} (main.id)}
-        <!-- The main version can change, so remember the chapter by all of them. -->
+        <!-- main can change, so the key covers every version. -->
         {const key = $derived([main, ...others].map((chapter) => chapter.id).sort()[0])}
         {const isExpanded = $derived(expanded.has(key))}
         <li>
@@ -140,7 +133,7 @@
                               name="lucide:chevron-down" size={16}/>
                     </button>
                 {:else if anyDoubles}
-                    <!-- Keeps the page counts in one column. -->
+                    <!-- Keeps the page counts aligned. -->
                     <div class="w-28 shrink-0"></div>
                 {/if}
             </div>

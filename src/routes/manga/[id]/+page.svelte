@@ -13,18 +13,16 @@
     import ReaderView from "../../../lib/ReaderView.svelte";
 
 
-    // $derived, because Svelte reuses this page when only the address changes.
+    // $derived, because the page is reused between manga.
     const id = $derived(page.params.id ?? "");
     const openChapterId = $derived(page.url.searchParams.get('chapter') ?? "")
     const startFinished = $derived(page.url.searchParams.has("finished"))
 </script>
 
-<!-- ChapterList has its own, with a button next to it. -->
 {#snippet heading()}
     <h2 class="mb-4 flex min-h-10 items-center text-2xl font-black">Chapters</h2>
 {/snippet}
 
-<!-- Used twice: for the chapters on MangaDex, and for the downloaded ones when offline. -->
 {#snippet chapterList(manga: MangaSummary, chapters: ChapterSummary[], offline: boolean)}
     {const openChapter = $derived(chapters.find((c) => c.id === openChapterId))}
     {#if openChapter}

@@ -1,19 +1,14 @@
-// Several groups often translate the same chapter. This puts those versions
-// together, so a chapter only shows up once in a list.
 import type {ChapterSummary, ReadProgress} from "./api";
 import {isFinished} from "./continue-reading";
 
 export type ChapterVersions = {
-    /** The version to show and open. */
     main: ChapterSummary;
-    /** The same chapter by other groups. */
     others: ChapterSummary[];
 };
 
 /**
- * Keeps the order the chapters are in. For each one, the main version is the
- * one you've read, or else one by `favoriteGroups`, or else by whichever group
- * did the most chapters.
+ * Puts versions of the same chapter together. The main one is what you've read,
+ * or else by `favoriteGroups`, or else by the group with the most chapters.
  */
 export function groupChapters(
     chapters: ChapterSummary[],
@@ -25,7 +20,6 @@ export function groupChapters(
 
     for (const chapter of chapters) {
         const number = parseFloat(chapter.chapterNumber ?? "");
-        // Without a number, there's no telling what it's a version of.
         const candidates = Number.isNaN(number) ? [] : (byNumber.get(number) ?? []);
 
         const match = candidates.find((versions) => versions.every((one) => couldBeSame(one, chapter)));
@@ -44,8 +38,7 @@ export function groupChapters(
         chapterCounts.set(group, (chapterCounts.get(group) ?? 0) + 1);
     }
 
-    // Compared from left to right, so each one only matters if the ones before
-    // it are a tie.
+    // Earlier entries win over later ones.
     const score = (chapter: ChapterSummary) => {
         const read = progress[chapter.id];
         return [
@@ -57,7 +50,6 @@ export function groupChapters(
     };
 
     return sameChapter.map((versions) => {
-        // Sorting keeps ties in the order they were in.
         const [main, ...others] = versions
             .map((chapter) => ({chapter, score: score(chapter)}))
             .sort((a, b) => compare(b.score, a.score))
@@ -67,8 +59,7 @@ export function groupChapters(
     });
 }
 
-// Some manga start again from chapter 1 in every volume. Groups don't always
-// fill in the volume though, so a missing one matches any.
+// Some manga restart their numbering every volume, but not every group says which.
 function couldBeSame(a: ChapterSummary, b: ChapterSummary): boolean {
     return !a.volume || !b.volume || a.volume === b.volume;
 }

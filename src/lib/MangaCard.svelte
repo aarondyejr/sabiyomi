@@ -5,15 +5,13 @@
 
     interface CardProps {
         manga: MangaSummary
-        /** Adds a band with where you left off. */
         lastRead?: LastRead
     }
 
     const {manga, lastRead}: CardProps = $props()
 </script>
 
-<!-- The band is a link of its own, and links can't go inside each other. So the
-     title is the card's real link, and the cover is a second way to click it. -->
+<!-- Links can't be nested, so the cover, band and title are separate ones. -->
 <div class="group">
     <div class="relative aspect-5/7 overflow-hidden rounded-sm bg-surface-container-high shadow-lg shadow-black/40 group-has-[.title:focus-visible]:outline-2 group-has-[.title:focus-visible]:outline-offset-4 group-has-[.title:focus-visible]:outline-primary">
         <a aria-hidden="true" class="block size-full" href={`/manga/${manga.id}`} tabindex="-1">
@@ -44,7 +42,7 @@
                     </a>
                 {/if}
             {:catch}
-                <!-- The card works fine without its band. -->
+                <!-- No band. -->
             {/await}
         {/if}
     </div>

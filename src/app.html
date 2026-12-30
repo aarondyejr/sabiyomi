@@ -6,8 +6,7 @@
     <meta content="width=device-width, initial-scale=1" name="viewport"/>
     <title>Sabiyomi</title>
     <style>
-        /* The launch screen. It's in here because this file is the first thing
-           to load, before any of the app's own styles. */
+        /* The launch screen. It's here because this file loads first. */
         body {
             background: #261313;
         }
@@ -42,7 +41,7 @@
             animation: appear 500ms 1600ms ease-out both;
         }
 
-        /* Only shows up if it's taking longer than usual. */
+        /* Only shows if loading is slow. */
         #splash .bar {
             position: relative;
             width: 128px;
@@ -93,7 +92,7 @@
     %sveltekit.head%
 </head>
 <body data-sveltekit-preload-data="hover">
-<!-- The layout takes this away once the app is running. -->
+<!-- Removed by +layout.svelte. -->
 <div aria-label="Loading Sabiyomi" id="splash" role="status">
     <svg aria-hidden="true" height="144" viewBox="24 24 464 464" width="144">
         <clipPath id="tile">
@@ -114,12 +113,11 @@
     <div class="bar"></div>
 </div>
 <script>
-    // Once per launch, so it doesn't play again when the page reloads.
+    // Once per launch, not on every reload.
     try {
         if (sessionStorage.getItem("launched")) document.getElementById("splash").remove();
         sessionStorage.setItem("launched", "yes");
     } catch {
-        // Then it just plays every time.
     }
 </script>
 <div id="app">%sveltekit.body%</div>

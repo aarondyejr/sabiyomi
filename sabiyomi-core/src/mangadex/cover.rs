@@ -18,11 +18,10 @@ pub async fn download_cover(
         return Ok(None);
     };
 
-    // The medium version, 512 pixels wide. Sharp enough for the manga page.
     let filename = format!("{cover}.512.jpg");
     let path = library.get_cover_path(&manga.id, &filename);
 
-    // Chapter and manga IDs never clash, so covers can share these locks.
+    // IDs never clash, so covers can share the chapter locks.
     let cover_lock = library.chapter_lock(manga.id.clone()).await;
     let _guard = cover_lock.lock().await;
 
@@ -44,8 +43,7 @@ mod tests {
 
     use super::*;
 
-    // A server with one cover on it. The test fails unless it's asked
-    // for exactly `requests` times.
+    // Fails the test unless it's asked for exactly `requests` times.
     async fn setup(
         response: ResponseTemplate,
         requests: u64,
@@ -90,7 +88,6 @@ mod tests {
             download_cover(&core, &library, &manga),
         );
 
-        // The window is only allowed to read from this folder.
         let expected = dir.path().join("covers/manga-1/cover.png.512.jpg");
         assert_eq!(first.unwrap(), Some(expected.clone()));
         assert_eq!(second.unwrap(), Some(expected.clone()));

@@ -1,11 +1,3 @@
-// Everything a reader does apart from how it looks: opening chapters, turning
-// pages, and remembering your place.
-//
-//     const reader = new Reader();
-//     await reader.open(manga, chapter);
-//     reader.next();
-//
-//     <img src={reader.src} alt={`Page ${reader.page + 1}`} />
 import {convertFileSrc} from "@tauri-apps/api/core";
 import {
     type ChapterSummary,
@@ -17,17 +9,14 @@ import {
 } from "./api";
 
 const SAVE_DELAY_MS = 1000;
-// Opening chapters faster than this counts as skipping through them.
 const SKIPPING_MS = 500;
 const SKIP_PAUSE_MS = 400;
 
-// A chapter on its way. Its pages can be read while the rest still downloads.
 class Download {
     paths = $state<string[]>([]);
-    /** How many pages there will be. 0 until the first one is ready. */
     total = $state(0);
     error = $state<string | null>(null);
-    /** Settles once there's something to read, or nothing ever will be. */
+    /** Settles at the first page, not the last. */
     started: Promise<void>;
 
     constructor(manga: MangaSummary, chapter: ChapterSummary) {
@@ -35,7 +24,7 @@ class Download {
 
         this.started = new Promise((resolve, reject) => {
             downloadChapter(manga, chapter, ({path, total}) => {
-                // The full list already has this one.
+                // Arrived late, `paths` already has it.
                 if (finished) return;
 
                 this.paths.push(path);
@@ -59,8 +48,7 @@ class Download {
     }
 }
 
-// Shared by every reader, so opening a chapter that's already being preloaded
-// picks up the pages it has so far.
+// Shared, so opening a chapter picks up where preloading got to.
 const inProgress = new Map<string, Download>();
 
 function startDownload(manga: MangaSummary, chapter: ChapterSummary): Download {
@@ -73,26 +61,20 @@ function startDownload(manga: MangaSummary, chapter: ChapterSummary): Download {
 }
 
 export class Reader {
-    /** What's open, or null. */
     manga = $state<MangaSummary | null>(null);
     chapter = $state<ChapterSummary | null>(null);
-    /** The current page, counting from 0. */
+    /** Counts from 0. */
     page = $state(0);
 
-    // From opening a chapter until its first page is ready.
     #opening = $state(false);
     #openError = $state<string | null>(null);
     #download = $state<Download | null>(null);
 
-    // The save that's waiting to happen, if any.
     #pendingSave: { timer: ReturnType<typeof setTimeout>; run: () => Promise<void> } | null = null;
     #preloaded: string | null = null;
-    // Goes up with every open or close, so a slow download can tell it's outdated.
+    // Goes up with every open or close, so outdated ones can tell.
     #request = 0;
     #lastOpened = 0;
-
-    // Getters instead of $derived fields, so their order in the file doesn't
-    // matter. They still update on screen, because they read $state.
 
     /** How many pages the chapter has, including any still on their way. */
     get total(): number {
@@ -148,10 +130,9 @@ export class Reader {
         this.#clear();
 
         try {
-            // Finish saving first, in case it's this same chapter being reopened.
+            // In case it's this same chapter being reopened.
             await this.flush();
 
-            // Someone skipping through chapters only wants the one they stop at.
             if (skipping) {
                 await new Promise((resolve) => setTimeout(resolve, SKIP_PAUSE_MS));
                 if (request !== this.#request) return;
@@ -161,16 +142,15 @@ export class Reader {
             await download.started;
             const progress = await this.#loadProgress(chapter.id);
 
-            // Another chapter was opened while this one was loading.
             if (request !== this.#request) return;
 
             this.manga = manga;
             this.chapter = chapter;
-            // A different total means the chapter changed, so start over.
+            // A different total means the chapter changed.
             this.page = progress?.total === download.total ? progress.page : 0;
             this.#download = download;
 
-            // There's no page to turn here, which is what normally saves your place.
+            // With one page, there's no page turn to save on.
             if (this.total === 1 && !progress) this.#saveSoon();
         } catch (e) {
             if (request === this.#request) this.#openError = String(e);
@@ -179,10 +159,7 @@ export class Reader {
         }
     }
 
-    /**
-     * Downloads a chapter in the background, so it opens at once later.
-     * Safe to call repeatedly: Rust won't download the same chapter twice.
-     */
+    /** Downloads a chapter in the background, so it opens at once later. */
     async preload(manga: MangaSummary, chapter: ChapterSummary) {
         if (chapter.id === this.#preloaded) return;
         this.#preloaded = chapter.id;
@@ -190,7 +167,6 @@ export class Reader {
         try {
             await startDownload(manga, chapter).started;
         } catch (e) {
-            // Not worth bothering anyone. Opening it will try again.
             console.error("Couldn't preload chapter:", e);
             this.#preloaded = null;
         }
@@ -240,7 +216,7 @@ export class Reader {
     #saveSoon() {
         if (this.chapter === null) return;
 
-        // Copied now, because another chapter may be open by the time it runs.
+        // Another chapter may be open by the time this runs.
         const chapterId = this.chapter.id;
         const progress: ReadProgress = {page: this.page, total: this.total};
 

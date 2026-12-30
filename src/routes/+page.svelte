@@ -3,14 +3,13 @@
     import {Button, Icon} from "sv5ui";
     import MangaCard from "../lib/MangaCard.svelte";
 
-    // The covers don't wait for this. The bands show up once it's ready.
     let lastRead = $state<Record<string, LastRead>>({});
 
     listLastRead()
         .then((all) => (lastRead = Object.fromEntries(all.map((one) => [one.mangaId, one]))))
         .catch((e) => console.error("Couldn't load what you were reading:", e));
 
-    // The search box is in the header, which belongs to the layout.
+    // The search box is in +layout.svelte.
     function focusSearch() {
         document.querySelector<HTMLInputElement>('input[name="search"]')?.focus();
     }

@@ -1,4 +1,3 @@
-<!-- A manga's cover. Fills whatever it's put in, so the parent sets the size. -->
 <script lang="ts">
     import {Icon} from "sv5ui";
     import {getCover, type MangaSummary} from "./api.ts";
@@ -20,7 +19,6 @@
     <div class="size-full animate-pulse bg-surface-container-highest"></div>
 {:then src}
     {#if src}
-        <!-- group-hover only does something inside a parent with "group", like MangaCard. -->
         <img class="size-full object-cover transition-[filter] group-hover:brightness-110" {src} alt=""/>
     {:else}
         {@render noCover()}

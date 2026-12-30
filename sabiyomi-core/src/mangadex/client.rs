@@ -21,7 +21,6 @@ pub struct Core {
     pub client: Client,
     pub base_url: String,
     pub report_url: String,
-    /// Where cover images are.
     pub uploads_url: String,
 }
 
@@ -54,7 +53,7 @@ impl Core {
     pub async fn fetch_page(&self, url: &str) -> Result<FetchedPage> {
         let response = self.client.get(url).send().await?.error_for_status()?;
 
-        // Read this first, because `bytes()` uses up the response.
+        // Read first, because `bytes()` uses up the response.
         let cached = response
             .headers()
             .get("X-Cache")
@@ -180,8 +179,6 @@ mod tests {
         assert!(!is_mangadex("https://notmangadex.org/x.png"));
     }
 
-    // These fake servers only answer when the query is exactly right,
-    // so a misspelled name turns into a 404.
     #[tokio::test]
     async fn search_asks_for_the_best_matches_with_authors_and_covers() {
         let api = MockServer::start().await;

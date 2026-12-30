@@ -57,11 +57,8 @@ pub async fn write_atomic(bytes: &[u8], path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Gives back every page's path once the whole chapter is on disk.
-///
-/// `on_page` gets each page's path as soon as it's ready, in reading order, and
-/// how many pages there are in all. It isn't called for a chapter that was
-/// already downloaded.
+/// Gives back every page's path once they're all on disk. `on_page` gets each
+/// one as soon as it's ready, in reading order.
 pub async fn download_chapter(
     core: &Core,
     library: &Library,
@@ -110,7 +107,7 @@ pub async fn download_chapter(
 
     let local_names: Vec<String> = stream::iter(jobs)
         .buffered(PAGES_AT_ONCE)
-        // `buffered` keeps the pages in order, so these arrive in order too.
+        // `buffered` keeps the pages in order.
         .inspect_ok(|name| on_page(chapter_folder.join(name), total))
         .try_collect()
         .await?;
@@ -167,9 +164,7 @@ pub async fn fetch_page_with_retry(
 ) -> Result<Vec<u8>> {
     let mut tries = 1;
     loop {
-        // ex. https://something.mangadex.network/data/abc/abc123.png
-
-        // Grab the current server from the Mutex and immediately hand the key back.
+        // Locked only long enough to copy it.
         let server = current_server.lock().await.clone();
 
         let url = format!("{}/data/{}/{}", server, hash, filename);
@@ -186,7 +181,7 @@ pub async fn fetch_page_with_retry(
                     duration: timer.elapsed().as_millis(),
                 };
 
-                // Sent in the background, so nobody waits for it to see a page.
+                // In the background, so the page doesn't wait for it.
                 let core = core.clone();
                 tokio::spawn(async move {
                     let _ = core.report_server(payload).await;
@@ -234,12 +229,8 @@ pub async fn fetch_page_with_retry(
     }
 }
 
-// Only compile this module when running `cargo test`,
-// so tests never end up in the real app.
 #[cfg(test)]
 mod tests {
-    // Tests live in their own module, so bring in everything
-    // from the file above, including private functions.
     use std::time::Duration;
 
     use serde_json::json;
@@ -251,24 +242,15 @@ mod tests {
 
     use super::*;
 
-    // #[test] marks a function for `cargo test` to run.
-    // Name it after the behavior you expect, so a failure
-    // tells you what broke without opening the code.
     #[test]
     fn first_page_is_numbered_001() {
-        // Arrange: set up the input.
         let original = "1-f7a76de1.png";
 
-        // Act: call the function once.
         let result = page_filename(0, original);
 
-        // Assert: compare what you got with what you expected.
-        // If they differ, the test fails and prints both.
         assert_eq!(result, Some(String::from("001.png")));
     }
 
-    // Use different values from the first test, Otherwise a
-    // function that always returned "001.png" would pass.
     #[test]
     fn tenth_page_keeps_its_jpg_extension() {
         let result = page_filename(9, "10-ab12.jpg");
@@ -276,7 +258,6 @@ mod tests {
         assert_eq!(result, Some(String::from("010.jpg")));
     }
 
-    // Test the bad input too, not only the happy path.
     #[test]
     fn name_without_extension_returns_none() {
         let result = page_filename(0, "page");
@@ -291,9 +272,7 @@ mod tests {
         assert_eq!(result, Some(String::from("100.jpg")));
     }
 
-    // Builds a fake MangaDex that always hands out `image_server`,
-    // and a Core that talks to it instead of the real one.
-    // `.expect(n)` fails the test unless it gets exactly n requests.
+    // Hands out `image_server`. Fails unless it gets exactly this many requests.
     async fn fake_mangadex(image_server: &str, lookups: u64, reports: u64) -> (MockServer, Core) {
         let api = MockServer::start().await;
 
@@ -323,7 +302,7 @@ mod tests {
         (api, core)
     }
 
-    // An image server that gives the same answer to every page request.
+    // Gives the same answer to every request.
     async fn image_server(response: ResponseTemplate, requests: u64) -> MockServer {
         let server = MockServer::start().await;
 
@@ -339,30 +318,25 @@ mod tests {
 
     #[tokio::test]
     async fn bad_server_is_reported_and_replaced() {
-        // Arrange: start on a broken server. The API offers a good one.
         let bad = image_server(ResponseTemplate::new(404), 1).await;
         let good = image_server(ResponseTemplate::new(200).set_body_bytes(b"image"), 1).await;
         let (_api, core) = fake_mangadex(&good.uri(), 1, 1).await;
         let current_server = Mutex::new(bad.uri());
 
-        // Act
         let bytes = fetch_page_with_retry(&core, &current_server, "abc", "1.png", "chapter-1", 1)
             .await
             .unwrap();
 
-        // Assert: we got the page, and later pages will use the good server.
         assert_eq!(bytes, b"image");
         assert_eq!(*current_server.lock().await, good.uri());
     }
 
     #[tokio::test]
     async fn gives_up_after_three_tries() {
-        // Arrange: the API keeps handing back the same broken server.
         let bad = image_server(ResponseTemplate::new(404), 3).await;
         let (_api, core) = fake_mangadex(&bad.uri(), 2, 3).await;
         let current_server = bad.uri();
 
-        // Act
         let result = fetch_page_with_retry(
             &core,
             &Mutex::new(current_server),
@@ -373,8 +347,6 @@ mod tests {
         )
         .await;
 
-        // Assert: `matches!` checks an error's shape. We can't use
-        // assert_eq! because reqwest errors can't be compared.
         assert!(matches!(
             result,
             Err(CoreError::PageFailed {
@@ -387,16 +359,13 @@ mod tests {
 
     #[tokio::test]
     async fn rate_limit_stops_immediately() {
-        // Arrange: the image server says we're going too fast.
         let busy = image_server(ResponseTemplate::new(429), 1).await;
         let (_api, core) = fake_mangadex(&busy.uri(), 0, 0).await;
         let current_server = Mutex::new(busy.uri());
 
-        // Act
         let result =
             fetch_page_with_retry(&core, &current_server, "abc", "1.png", "chapter-1", 1).await;
 
-        // Assert: the right error, and the server wasn't swapped out.
         assert!(matches!(result, Err(CoreError::RateLimited)));
         assert_eq!(*current_server.lock().await, busy.uri());
     }
@@ -433,8 +402,7 @@ mod tests {
         }
     }
 
-    // Adds a one-page chapter whose image takes `delay` to arrive.
-    // The test fails if either request is made more than once.
+    // A one-page chapter. Fails if it's downloaded more than once.
     async fn add_chapter(server: &MockServer, id: &str, delay: Duration) {
         Mock::given(method("GET"))
             .and(path(format!("/at-home/server/{id}")))
@@ -487,7 +455,6 @@ mod tests {
             })))
             .mount(&server)
             .await;
-        // Page 1 is the slowest, so in order means waiting for it.
         for (page, delay) in [(1, 100), (2, 0), (3, 50)] {
             Mock::given(path(format!("/data/abc/{page}.png")))
                 .respond_with(
@@ -515,7 +482,6 @@ mod tests {
         assert_eq!(pages.len(), 3);
         assert_eq!(pages, paths);
 
-        // It's on disk now, so there's nothing left to wait for.
         download_chapter(&core, &library, &manga, &one, |_, _| {
             panic!("it was already downloaded");
         })
@@ -533,8 +499,7 @@ mod tests {
         core.base_url = server.uri();
 
         let (manga, six, nine) = (manga(), chapter("chapter-6"), chapter("chapter-9"));
-        // Runs both, and carries on with whichever finishes first.
-        // `biased` starts them in this order, so chapter 6 is always first.
+        // `biased` starts them in order, so chapter 6 is always first.
         tokio::select! {
             biased;
             _ = download_chapter(&core, &library, &manga, &six, |_, _| {}) => {
@@ -562,7 +527,7 @@ mod tests {
             .await
             .unwrap();
 
-        // The report is sent in the background, so give it a moment to arrive.
+        // The report is sent in the background.
         let mut requests = Vec::new();
         for _ in 0..100 {
             requests = api.received_requests().await.unwrap();

@@ -1,10 +1,3 @@
-// Search suggestions while someone types: waits for a pause before asking
-// MangaDex, and ignores answers that arrive too late.
-//
-//     const suggestions = new Suggestions();
-//
-//     <Input bind:value={suggestions.query} />
-//     {#each suggestions.results as manga (manga.id)} ... {/each}
 import {type MangaSummary, searchManga} from "./api";
 
 const TYPING_PAUSE_MS = 300;
@@ -12,20 +5,16 @@ const MIN_LENGTH = 2;
 const LIMIT = 5;
 
 export class Suggestions {
-    /** Up to 5 manga. The old ones stay until new ones arrive, to avoid flicker. */
     results = $state<MangaSummary[]>([]);
-    /** True from when a search is due until its answer arrives. */
     loading = $state(false);
     error = $state<string | null>(null);
 
     #query = $state("");
-    // What `results` are for, or null if nothing has been found out yet.
     #answered = $state<string | null>(null);
 
     #timer: ReturnType<typeof setTimeout> | undefined;
-    // What's being waited for or asked, without the spaces around it.
     #wanted = "";
-    // Goes up whenever earlier searches stop mattering, so a slow one can tell.
+    // Goes up whenever earlier searches stop mattering.
     #request = 0;
 
     get query(): string {
@@ -37,7 +26,6 @@ export class Suggestions {
         this.#query = value;
 
         const title = value.trim();
-        // Only a space was added, or the same text was set again.
         if (title === this.#wanted) return;
 
         this.cancel();
@@ -91,7 +79,7 @@ export class Suggestions {
             this.results = [];
             this.#answered = null;
             this.error = String(e);
-            // So that typing the same thing again gives it another try.
+            // So typing the same thing tries again.
             this.#wanted = "";
         }
 

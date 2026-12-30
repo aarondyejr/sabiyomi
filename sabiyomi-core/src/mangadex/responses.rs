@@ -54,12 +54,10 @@ pub struct MangaAttributes {
     pub status: String,
 }
 
-/// One batch of a manga's chapters.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FeedResponse {
     pub data: Vec<FeedChapter>,
-    /// How many chapters there are in all, not just in this batch.
     pub total: u32,
 }
 
@@ -75,36 +73,29 @@ pub struct FeedChapter {
 #[serde(rename_all = "camelCase")]
 pub struct ChapterAttributes {
     pub volume: Option<String>,
-    /// Text, because of chapters like "12.5". Missing for most one-shots.
     pub chapter: Option<String>,
     pub title: Option<String>,
     pub pages: u32,
     pub translated_language: String,
-    /// Set when the chapter is hosted on another site.
     pub external_url: Option<String>,
     pub is_unavailable: bool,
 }
 
-/// Something a chapter is linked to, like its manga or a scanlation group.
 #[derive(Debug, Deserialize)]
 pub struct Relationship {
-    /// `type` is a reserved word in Rust, so it needs another name here.
     #[serde(rename = "type")]
     pub kind: String,
-    /// Only filled in for the kinds asked for with `includes[]`.
+    // Only filled in for the kinds asked for with `includes[]`.
     pub attributes: Option<RelationshipAttributes>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RelationshipAttributes {
-    /// For authors and scanlation groups.
     pub name: Option<String>,
-    /// For cover art.
     pub file_name: Option<String>,
 }
 
-/// One manga, asked for by its ID.
 #[derive(Debug, Deserialize)]
 pub struct SingleMangaResponse {
     pub data: MangaResponse,
@@ -224,8 +215,7 @@ impl MangaAttributes {
     }
 }
 
-/// MangaDex can send an empty map as `[]` instead of `{}`. Without this,
-/// one manga like that would make the whole search fail.
+/// MangaDex can send an empty map as `[]` instead of `{}`.
 fn map_or_empty_list<'de, D>(deserializer: D) -> Result<BTreeMap<String, String>, D::Error>
 where
     D: Deserializer<'de>,
@@ -247,7 +237,6 @@ where
 mod tests {
     use super::*;
 
-    // Builds attributes from (language, title) pairs.
     fn titles(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
         pairs
             .iter()
@@ -294,7 +283,6 @@ mod tests {
         assert_eq!(manga.title(Some("es")), Some("Spanish"));
     }
 
-    // "de" sorts before "en", so taking the first title would fail this.
     #[test]
     fn english_title_comes_first() {
         let manga = attributes(&[("de", "German"), ("en", "English"), ("ja-ro", "Romaji")]);
@@ -321,7 +309,6 @@ mod tests {
         assert_eq!(attributes(&[]).title(None), None);
     }
 
-    // The real case: Spice & Wolf's main title is only in romanized Japanese.
     #[test]
     fn english_alt_title_beats_a_romanized_main_title() {
         let mut manga = attributes(&[("ja-ro", "Ookami to Koushinryou")]);
@@ -369,7 +356,6 @@ mod tests {
         assert_eq!(manga.description(None), Some("Korean"));
     }
 
-    // Has a title on purpose, so falling back to the title would fail this.
     #[test]
     fn no_description_gives_none() {
         assert_eq!(attributes(&[("en", "Title")]).description(None), None);
@@ -407,7 +393,6 @@ mod tests {
         assert_eq!(chapter.group_names(), ["Group A", "Group B"]);
     }
 
-    // Goes through real JSON, so it also checks the name `fileName`.
     #[test]
     fn finds_the_cover_among_other_relationships() {
         let mut manga: MangaResponse = serde_json::from_value(serde_json::json!({

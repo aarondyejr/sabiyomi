@@ -1,22 +1,14 @@
 import type {ChapterSummary} from "./api";
 
 export type NearbyChapter = {
-    /** The number of that chapter, like "12.5". */
     chapterNumber: string;
-    /** The version to open: same group, and readable in the app. */
     sameGroup: ChapterSummary | null;
-    /**
-     * Every other version of it, readable ones first. Offer these when
-     * `sameGroup` is null. Check `readable`, since some may be on other sites.
-     */
     others: ChapterSummary[];
 };
 
 /**
- * Finds what comes after a chapter, or null if it's the last one.
- *
- * The next number always wins over the group, so if the group skipped a
- * chapter, you get the other versions of it instead of a silent jump.
+ * Finds what comes after a chapter, or null if it's the last one. If the group
+ * skipped it, you get other groups' versions instead of a later chapter.
  */
 export function findNextChapter(
     chapters: ChapterSummary[],
@@ -42,7 +34,6 @@ function findNearby(
     const currentNumber = toNumber(current);
     if (currentNumber === null) return null;
 
-    // The closest number on the right side of the current one.
     let nearest: number | null = null;
     let shortest = Infinity;
     for (const chapter of chapters) {
@@ -62,7 +53,7 @@ function findNearby(
     );
     const readable = versions.filter((chapter) => chapter.readable);
 
-    // Exactly the same groups is a better match than sharing one of them.
+    // Exactly the same groups beats sharing one.
     const sameGroup =
         readable.find((chapter) => hasSameGroups(chapter, current)) ??
         readable.find((chapter) => sharesAGroup(chapter, current)) ??
@@ -82,7 +73,6 @@ function toNumber(chapter: ChapterSummary): number | null {
     return Number.isNaN(number) ? null : number;
 }
 
-// Two chapters with no group at all count as the same.
 function hasSameGroups(a: ChapterSummary, b: ChapterSummary): boolean {
     return a.groups.length === b.groups.length && a.groups.every((group) => b.groups.includes(group));
 }

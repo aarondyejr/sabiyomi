@@ -11,7 +11,6 @@
         manga: MangaSummary,
         chapter: ChapterSummary
         chapters: ChapterSummary[]
-        /** Start on the end screen, to pick a group for the next chapter. */
         startFinished?: boolean
     }
 
@@ -25,7 +24,6 @@
     const previous = $derived(findPreviousChapter(chapters, chapter));
     const previousVersion = $derived(previous?.sameGroup ?? previous?.others.find((c) => c.readable))
 
-    // How much of the chapter has been downloaded, while it's loading.
     const downloadPercent = $derived(
         reader.downloaded ? (reader.downloaded.done / reader.downloaded.total) * 100 : 0
     );
@@ -78,8 +76,7 @@
         else if (previousVersion) openChapter(previousVersion.id)
     }
 
-    // For the button in the top bar. If another group did the next chapter, the
-    // end screen is where you pick one.
+    // If another group did the next chapter, shows the end screen to pick one.
     function skipForward() {
         if (next?.sameGroup) openChapter(next.sameGroup.id);
         else if (next && reader.isOpen) finished = true;
@@ -93,7 +90,6 @@
 <svelte:window onkeydown={handleKey}/>
 
 <div class="fixed inset-0 z-60 flex flex-col bg-surface-container-lowest">
-    <!-- Equal columns on both sides keep the chapter in the middle, however long the title is. -->
     <header class="grid h-14 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 px-3">
         <div class="flex min-w-0 items-center gap-2">
             <Button aria-label="Back" color="secondary" leadingIcon="lucide:arrow-left" onclick={() => history.back()}

@@ -28,7 +28,6 @@ pub struct ReadProgress {
     pub total: i64,
 }
 
-/// The chapter you read most recently in a manga, and how far you got.
 #[derive(Debug, PartialEq, FromRow, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LastRead {
@@ -128,7 +127,6 @@ INSERT INTO manga (manga_id, title, description, status, cover) VALUES (?, ?, ?,
             .fetch_all(&self.pool)
             .await?;
 
-            // It's on disk, so it can always be read.
             chapter.readable = true;
         }
 
@@ -286,7 +284,7 @@ ON CONFLICT (chapter_id) DO UPDATE SET page=excluded.page, total=excluded.total,
         &self,
         chapter_ids: &[String],
     ) -> Result<HashMap<String, ReadProgress>> {
-        // Sent as one JSON list, because SQLite can't take a list of values.
+        // SQLite can't bind a list, so it's sent as JSON.
         let rows: Vec<(String, i64, i64)> = sqlx::query_as(
             r#"
 SELECT chapter_id, page, total
@@ -305,8 +303,7 @@ WHERE chapter_id IN (SELECT value FROM json_each(?))"#,
 
     /// One per manga in the library, leaving out any you haven't started.
     pub async fn list_last_read(&self) -> Result<Vec<LastRead>> {
-        // Numbers each manga's chapters from the most recently read, then keeps
-        // number 1. Without a `read_at`, the furthest chapter is the best guess.
+        // Without a `read_at`, the furthest chapter is the best guess.
         Ok(sqlx::query_as::<_, LastRead>(
             r#"
 SELECT manga_id, chapter_id, page, total
@@ -332,8 +329,7 @@ mod tests {
 
     use super::*;
 
-    // A brand-new library in its own temporary folder. Keep the TempDir
-    // around: the folder is deleted as soon as it goes away.
+    // Keep the TempDir: its folder is deleted once it's dropped.
     async fn test_library() -> (TempDir, Library) {
         let dir = tempdir().unwrap();
         let library = Library::new(dir.path().to_path_buf()).await.unwrap();
@@ -352,7 +348,6 @@ mod tests {
         }
     }
 
-    // Every field is different, so two of them being swapped would show.
     fn chapter(groups: &[&str]) -> ChapterSummary {
         ChapterSummary {
             id: String::from("chapter-1"),
@@ -367,8 +362,7 @@ mod tests {
         }
     }
 
-    // Creates an empty file for each page too, since `load_chapter`
-    // checks that they exist.
+    // Also creates the page files, since `load_chapter` checks for them.
     fn saved_with_files(library: &Library, pages: &[&str]) -> SavedChapter {
         let folder = library.get_chapter_folder("chapter-1");
         std::fs::create_dir_all(&folder).unwrap();
@@ -403,7 +397,6 @@ mod tests {
     async fn progress_survives_a_save_and_load() {
         let (_dir, library) = test_library().await;
 
-        // Different numbers, so swapping page and total would fail.
         let saved = ReadProgress { page: 3, total: 20 };
         library.save_progress("chapter-1", &saved).await.unwrap();
 
@@ -480,7 +473,6 @@ mod tests {
             .await
             .unwrap();
 
-        // Leftover rows would show up here if the cascade didn't work.
         let loaded = library.load_chapter("chapter-1").await.unwrap().unwrap();
         assert_eq!(loaded.pages, ["001.png"]);
         let groups = names(
@@ -516,7 +508,6 @@ mod tests {
         assert!(result.is_err());
     }
 
-    // Deleting the manga instead of updating it would lose the chapter.
     #[tokio::test]
     async fn updating_a_manga_keeps_its_chapters() {
         let (_dir, library) = test_library().await;
@@ -540,7 +531,6 @@ mod tests {
         );
     }
 
-    // Three manga, because most mistakes here only show with several.
     #[tokio::test]
     async fn loads_one_manga_by_its_id() {
         let (_dir, library) = test_library().await;
@@ -575,7 +565,6 @@ mod tests {
         let (_dir, library) = test_library().await;
         let saved = saved_with_files(&library, &["001.png"]);
 
-        // "apple" is lowercase, which sorts after "Banana" by default.
         for (id, title, author) in [("m-1", "Banana", "A"), ("m-2", "apple", "B")] {
             let mut manga = manga(title, &[author]);
             manga.id = String::from(id);
@@ -586,7 +575,6 @@ mod tests {
             library.save_chapter(id, &chapter, &saved).await.unwrap();
         }
 
-        // Saved, but nothing downloaded, so it shouldn't be listed.
         library.save_manga(&manga("Empty", &["C"])).await.unwrap();
 
         let listed = library.list_manga().await.unwrap();
@@ -617,7 +605,7 @@ mod tests {
         assert!(library.list_progress(&[]).await.unwrap().is_empty());
     }
 
-    // Downloads chapters `numbers` of a manga, with IDs like "m-1-12".
+    // Chapter IDs look like "m-1-12".
     async fn download(library: &Library, manga_id: &str, numbers: &[&str]) {
         let mut manga = manga("Manga", &[]);
         manga.id = String::from(manga_id);
@@ -636,7 +624,7 @@ mod tests {
     }
 
     async fn read(library: &Library, chapter_id: &str, page: i64) {
-        // The clock only counts milliseconds, so make sure one goes by.
+        // `read_at` only counts milliseconds.
         tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         library
             .save_progress(chapter_id, &ReadProgress { page, total: 20 })
@@ -654,9 +642,7 @@ mod tests {
         read(&library, "m-1-10", 3).await;
         read(&library, "m-1-1", 19).await;
         read(&library, "m-2-5", 7).await;
-        // Going back to an earlier chapter counts, even though 10 is further.
         read(&library, "m-1-2", 4).await;
-        // Not downloaded, so it isn't in the library.
         read(&library, "elsewhere", 1).await;
 
         let mut last_read = library.list_last_read().await.unwrap();
@@ -687,7 +673,6 @@ mod tests {
         let last_read = library.list_last_read().await.unwrap();
         assert_eq!(last_read[0].chapter_id, "m-1-10");
 
-        // Anything read since then comes first.
         read(&library, "m-1-2", 5).await;
         let last_read = library.list_last_read().await.unwrap();
         assert_eq!(last_read[0].chapter_id, "m-1-2");
@@ -705,7 +690,6 @@ mod tests {
             library.save_manga(&manga).await.unwrap();
         }
 
-        // As text, "10" and "18.1" would come before "2".
         for (manga_id, number, group, saved) in [
             ("m-1", "18.1", "A", &one_page),
             ("m-1", "2", "B", &two_pages),

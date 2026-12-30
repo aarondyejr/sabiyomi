@@ -17,8 +17,7 @@
 
     const {children} = $props();
 
-    // Long enough for the launch screen in app.html to play and stay a moment.
-    // Counted from when the app started, so loading time isn't added on top.
+    // Counted from launch, so loading time isn't added on top.
     const SPLASH_MS = 2800;
 
     onMount(() => {
