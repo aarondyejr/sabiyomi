@@ -1,29 +1,34 @@
+<div align="center">
+
+<img src="src-tauri/icons/icon.png" width="112" alt="">
+
 # Sabiyomi
 
-A free manga reader for your desktop, built with Rust, Tauri and SvelteKit.
+A free manga reader for your desktop.
+
+[![Latest version](https://img.shields.io/github/v/release/aarondyejr/sabiyomi?color=9c3b2e)](https://github.com/aarondyejr/sabiyomi/releases/latest)
+[![Build status](https://img.shields.io/github/actions/workflow/status/aarondyejr/sabiyomi/ci.yml?branch=master)](https://github.com/aarondyejr/sabiyomi/actions/workflows/ci.yml)
+[![License](https://img.shields.io/github/license/aarondyejr/sabiyomi?color=555)](LICENSE)
+
+**[Download for Windows and Linux](https://github.com/aarondyejr/sabiyomi/releases/latest)**
+
+<img src="docs/library.png" width="900" alt="A library of seven manga in Sabiyomi. A yellow band on each cover shows the chapter and page you're on">
+
+</div>
+
+## Features
+
+- Search [MangaDex](https://mangadex.org) and read right in the app
+- Pick up on the page where you left off, in every manga
+- Keep every chapter you finish loading, so you can read it again offline
+- Choose between groups when a chapter has more than one translation
+- No account, no ads
+
+<img src="docs/screenshot.png" width="900" alt="A manga's page in Sabiyomi, with its cover, its chapters and a button to continue chapter 52">
 
 *Sabi* (錆, rust) + *yomi* (読み, reading).
 
-> **Status: early development.** You can search, read and keep manga for offline. Expect some rough edges, and please
-> [report any problems](https://github.com/aarondyejr/sabiyomi/issues) you run into.
-
-<!-- Add a screenshot here once there is something to show:
-![Sabiyomi reading view](docs/screenshot.png)
--->
-
-## Roadmap
-
-- [x] Download a chapter's pages by chapter ID
-- [x] Reading view with page preloading
-- [x] Remember your place in each chapter
-- [x] Disk cache for pages
-- [x] Refresh expired image server URLs automatically
-- [x] Search MangaDex and browse chapters
-- [ ] Open local CBZ files
-
 ## Install
-
-### Download
 
 Get the newest version from the [Releases page](https://github.com/aarondyejr/sabiyomi/releases/latest):
 
@@ -44,7 +49,15 @@ chmod +x Sabiyomi_*.AppImage
 
 Sabiyomi doesn't update itself yet. To update, install the newer version over the old one. Your library stays.
 
-### Build it yourself
+Sabiyomi is still new, so expect some rough edges. If you run into one, please [report it](https://github.com/aarondyejr/sabiyomi/issues).
+
+## Planned
+
+- [ ] Open local CBZ files
+- [ ] Choose a language other than English
+- [ ] Connect a MyAnimeList account
+
+## Build it yourself
 
 You'll need:
 
@@ -73,13 +86,16 @@ The finished files go in `target/release/bundle/`.
 
 ## How it works
 
-Rust handles the network requests, rate limiting and caching. SvelteKit draws the interface. All MangaDex requests go
+Rust handles the network requests, rate limiting and caching. Tauri shows the window, and SvelteKit draws the interface. All MangaDex requests go
 through Rust, because MangaDex doesn't allow other sites' pages to call its API or load its images directly.
 
 ## Credits and content
 
 Manga data and images come from the [MangaDex](https://mangadex.org) API. Chapters are the work of their creators and of
 the scanlation groups that translate them. Please support official releases when you can.
+
+The screenshots show *Fights Breaking Through The Heavens*, *Limit Breaker*, *Martial Peak*, *Overgeared*, *Release That
+Witch*, *Tales of Demons and Gods* and *The King's Avatar*. Their covers belong to their creators.
 
 Sabiyomi is an unofficial project and is not affiliated with MangaDex. It has no ads or paid features, and this
 repository does not contain or host any manga.
