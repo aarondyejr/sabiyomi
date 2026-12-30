@@ -1,3 +1,5 @@
+mod error;
+
 use std::{collections::HashMap, path::PathBuf};
 
 use sabiyomi_core::{
@@ -12,6 +14,8 @@ use sabiyomi_core::{
 use serde::Serialize;
 use tauri::{Manager, State, ipc::Channel};
 
+use crate::error::AppError;
+
 #[derive(Clone, Serialize)]
 struct DownloadedPage {
     path: PathBuf,
@@ -19,8 +23,8 @@ struct DownloadedPage {
 }
 
 #[tauri::command]
-async fn list_library(state: State<'_, AppState>) -> Result<Vec<MangaSummary>, String> {
-    state.library.list_manga().await.map_err(|e| e.to_string())
+async fn list_library(state: State<'_, AppState>) -> Result<Vec<MangaSummary>, AppError> {
+    state.library.list_manga().await.map_err(AppError::from)
 }
 
 #[tauri::command]
@@ -28,12 +32,12 @@ async fn get_manga(
     state: State<'_, AppState>,
     manga_id: String,
     lang: Option<String>,
-) -> Result<MangaSummary, String> {
+) -> Result<MangaSummary, AppError> {
     let manga = state
         .library
         .load_manga(&manga_id)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(AppError::from)?;
 
     match manga {
         Some(manga) => Ok(manga),
@@ -41,7 +45,7 @@ async fn get_manga(
             .core
             .fetch_manga(&manga_id, lang.as_deref())
             .await
-            .map_err(|e| e.to_string()),
+            .map_err(AppError::from),
     }
 }
 
@@ -49,12 +53,12 @@ async fn get_manga(
 async fn list_library_chapters(
     state: State<'_, AppState>,
     manga_id: String,
-) -> Result<Vec<ChapterSummary>, String> {
+) -> Result<Vec<ChapterSummary>, AppError> {
     state
         .library
         .list_chapters(&manga_id)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(AppError::from)
 }
 
 #[tauri::command]
@@ -63,7 +67,7 @@ async fn download_chapter(
     manga: MangaSummary,
     chapter: ChapterSummary,
     on_page: Channel<DownloadedPage>,
-) -> Result<Vec<PathBuf>, String> {
+) -> Result<Vec<PathBuf>, AppError> {
     download::download_chapter(
         &state.core,
         &state.library,
@@ -74,7 +78,7 @@ async fn download_chapter(
         },
     )
     .await
-    .map_err(|e| e.to_string())
+    .map_err(AppError::from)
 }
 
 #[tauri::command]
@@ -82,10 +86,10 @@ async fn download_cover(
     state: State<'_, AppState>,
     manga: MangaSummary,
     size: CoverSize,
-) -> Result<Option<PathBuf>, String> {
+) -> Result<Option<PathBuf>, AppError> {
     cover::download_cover(&state.core, &state.library, &manga, size)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(AppError::from)
 }
 
 #[tauri::command]
@@ -95,45 +99,41 @@ async fn search_manga(
     preferred_lang: Option<String>,
     limit: Option<u32>,
     offset: Option<u32>,
-) -> Result<SearchResults, String> {
+) -> Result<SearchResults, AppError> {
     state
         .core
         .search_manga(&title, preferred_lang.as_deref(), limit, offset)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(AppError::from)
 }
 
 #[tauri::command]
 async fn load_progress(
     state: State<'_, AppState>,
     chapter_id: String,
-) -> Result<Option<ReadProgress>, String> {
+) -> Result<Option<ReadProgress>, AppError> {
     state
         .library
         .load_progress(&chapter_id)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(AppError::from)
 }
 
 #[tauri::command]
 async fn list_progress(
     state: State<'_, AppState>,
     chapter_ids: Vec<String>,
-) -> Result<HashMap<String, ReadProgress>, String> {
+) -> Result<HashMap<String, ReadProgress>, AppError> {
     state
         .library
         .list_progress(&chapter_ids)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(AppError::from)
 }
 
 #[tauri::command]
-async fn list_last_read(state: State<'_, AppState>) -> Result<Vec<LastRead>, String> {
-    state
-        .library
-        .list_last_read()
-        .await
-        .map_err(|e| e.to_string())
+async fn list_last_read(state: State<'_, AppState>) -> Result<Vec<LastRead>, AppError> {
+    state.library.list_last_read().await.map_err(AppError::from)
 }
 
 #[tauri::command]
@@ -141,12 +141,12 @@ async fn save_progress(
     state: State<'_, AppState>,
     chapter_id: String,
     progress: ReadProgress,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     state
         .library
         .save_progress(&chapter_id, &progress)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(AppError::from)
 }
 
 // TODO: review changes (new command)
@@ -157,12 +157,12 @@ async fn fetch_chapter_batch(
     lang: String,
     limit: u32,
     offset: u32,
-) -> Result<ChapterBatch, String> {
+) -> Result<ChapterBatch, AppError> {
     state
         .core
         .fetch_chapter_batch(&manga_id, &lang, limit, offset)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(AppError::from)
 }
 
 #[tauri::command]
@@ -171,12 +171,12 @@ async fn fetch_chapters(
     manga_id: String,
     lang: String,
     limit: Option<u32>,
-) -> Result<Vec<ChapterSummary>, String> {
+) -> Result<Vec<ChapterSummary>, AppError> {
     state
         .core
         .fetch_chapters(&manga_id, &lang, limit)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(AppError::from)
 }
 
 struct AppState {

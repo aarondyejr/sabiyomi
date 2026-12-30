@@ -6,6 +6,7 @@
     import {findNextChapter, findPreviousChapter} from "./next-chapter.ts";
     import {goto} from "$app/navigation";
     import Cover from "./Cover.svelte";
+    import ErrorView from "./ErrorView.svelte";
 
     interface ReaderProps {
         manga: MangaSummary,
@@ -130,7 +131,10 @@
                 </div>
             </div>
         {:else if reader.error}
-            <p class="px-6 text-center text-error">{reader.error}</p>
+            <ErrorView error={reader.error} onretry={() => reader.open(manga, chapter)}>
+                <Button color="secondary" label="Back" leadingIcon="lucide:arrow-left" onclick={() => history.back()}
+                        size="lg" variant="soft"/>
+            </ErrorView>
         {:else if finished}
             <section class="flex max-w-md flex-col items-center px-6 text-center">
                 <h2 class="text-3xl font-black tracking-tight text-balance">Finished {name(chapter)}</h2>

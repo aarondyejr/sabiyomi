@@ -3,6 +3,9 @@
     import {type MangaSummary, searchManga} from "../../lib/api";
     import {goto} from "$app/navigation";
     import Pages from "../../lib/Pages.svelte";
+    import CardSkeletons from "../../lib/CardSkeletons.svelte";
+    import ErrorView from "../../lib/ErrorView.svelte";
+    import Message from "../../lib/Message.svelte";
     import MangaCard from "../../lib/MangaCard.svelte";
 
     const query = $derived(page.url.searchParams.get("q")?.trim() ?? "");
@@ -14,13 +17,16 @@
 
     let shown = $state.raw<{ query: string; manga: MangaSummary[]; total: number }>();
     let loading = $state(true);
-    let error = $state<string | null>(null);
+    let error = $state<unknown>(null);
+    let attempt = $state(0);
 
     // Another page of the same search leaves the old one up until it's here.
     const results = $derived(shown?.query === query ? shown : undefined);
     const total = $derived(Math.min(results?.total ?? 0, MAX_RESULTS));
 
     $effect(() => {
+        // Changing it is what tries again.
+        void attempt;
         if (!query) return;
 
         let outdated = false;
@@ -32,7 +38,7 @@
                 if (!outdated) shown = {query, manga, total};
             })
             .catch((e) => {
-                if (!outdated) error = String(e);
+                if (!outdated) error = e;
             })
             .finally(() => {
                 if (!outdated) loading = false;
@@ -55,31 +61,24 @@
             <h1 class="mb-6 text-3xl font-black tracking-tight">Results for “{query}”</h1>
 
             {#if error}
-                <p class="text-error">{error}</p>
+                <ErrorView {error} onretry={() => attempt++}/>
+            {:else if !results}
+                <CardSkeletons count={PER_PAGE} label="Searching"/>
+            {:else if results.manga.length === 0}
+                <Message icon="lucide:search-x" text="Check the spelling, or try the title in another language."
+                         title={`Nothing found for “${query}”`}/>
             {:else}
                 <ul aria-busy={loading}
-                    class={["grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-x-5 gap-y-8 transition-opacity", results && loading && "opacity-40 delay-150"]}>
-                    {#if results}
-                        {#each results.manga as manga (manga.id)}
-                            <li>
-                                <MangaCard {manga}/>
-                            </li>
-                        {:else}
-                            <li class="col-span-full text-on-surface-variant">No manga found.</li>
-                        {/each}
-                    {:else}
-                        {#each {length: PER_PAGE}, i (i)}
-                            <li aria-hidden="true" class="animate-pulse">
-                                <div class="aspect-5/7 rounded-sm bg-surface-container-high"></div>
-                                <div class="mt-3 h-4 w-4/5 rounded-xs bg-surface-container-high"></div>
-                                <div class="mt-2 h-3 w-1/2 rounded-xs bg-surface-container-high"></div>
-                            </li>
-                        {/each}
-                    {/if}
+                    class={["grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-x-5 gap-y-8 transition-opacity", loading && "opacity-40 delay-150"]}>
+                    {#each results.manga as manga (manga.id)}
+                        <li>
+                            <MangaCard {manga}/>
+                        </li>
+                    {/each}
                 </ul>
             {/if}
         {:else}
-            <p class="text-on-surface-variant">Search for a manga to see results here.</p>
+            <Message icon="lucide:search" text="Type a title in the box at the top." title="Search MangaDex"/>
         {/if}
     </div>
 

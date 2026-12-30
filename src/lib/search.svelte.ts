@@ -1,4 +1,5 @@
 import {type MangaSummary, searchManga} from "./api";
+import {type AppError, toAppError} from "./errors";
 
 const TYPING_PAUSE_MS = 300;
 const MIN_LENGTH = 2;
@@ -7,7 +8,7 @@ const LIMIT = 5;
 export class Suggestions {
     results = $state<MangaSummary[]>([]);
     loading = $state(false);
-    error = $state<string | null>(null);
+    error = $state.raw<AppError | null>(null);
 
     #query = $state("");
     #answered = $state<string | null>(null);
@@ -49,6 +50,11 @@ export class Suggestions {
         return !this.loading && this.#answered !== null && this.results.length === 0;
     }
 
+    /** Searches for the same text again, after an error. */
+    retry() {
+        this.query = this.#query;
+    }
+
     /** Stops any search in progress but keeps the text. Call it on Enter. */
     cancel() {
         clearTimeout(this.#timer);
@@ -78,7 +84,7 @@ export class Suggestions {
 
             this.results = [];
             this.#answered = null;
-            this.error = String(e);
+            this.error = toAppError(e);
             // So typing the same thing tries again.
             this.#wanted = "";
         }

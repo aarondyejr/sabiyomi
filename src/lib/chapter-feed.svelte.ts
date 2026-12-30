@@ -1,4 +1,5 @@
 import {type ChapterSummary, fetchChapterBatch, listLibraryChapters} from "./api";
+import {type AppError, toAppError} from "./errors";
 
 const FIRST_BATCH = 100;
 const BATCH = 500;
@@ -13,8 +14,10 @@ export class ChapterFeed {
     loading = $state(true);
     /** True if MangaDex couldn't be reached, so these are the downloaded ones. */
     offline = $state(false);
-    error = $state<string | null>(null);
+    /** Why it's offline, or why some are missing. */
+    error = $state.raw<AppError | null>(null);
 
+    #mangaId = "";
     // Goes up with every load, so outdated ones can tell.
     #request = 0;
 
@@ -26,7 +29,12 @@ export class ChapterFeed {
         const earlier = recent.get(mangaId);
         const fresh = earlier && Date.now() - earlier.loadedAt < FRESH_MS;
 
-        this.chapters = fresh ? earlier.chapters : [];
+        // Trying again after some failed keeps the ones that made it.
+        const keep = mangaId === this.#mangaId && !this.offline;
+        this.#mangaId = mangaId;
+
+        if (fresh) this.chapters = earlier.chapters;
+        else if (!keep) this.chapters = [];
         this.loading = !fresh;
         this.offline = false;
         this.error = null;
@@ -54,8 +62,8 @@ export class ChapterFeed {
         } catch (e) {
             if (outdated()) return;
 
-            if (this.chapters.length > 0) this.error = String(e);
-            else await this.#loadDownloaded(mangaId, outdated);
+            this.error = toAppError(e);
+            if (this.chapters.length === 0) await this.#loadDownloaded(mangaId, outdated);
         }
 
         if (!outdated()) this.loading = false;
@@ -69,7 +77,7 @@ export class ChapterFeed {
             this.chapters = chapters;
             this.offline = true;
         } catch (e) {
-            if (!outdated()) this.error = String(e);
+            if (!outdated()) this.error = toAppError(e);
         }
     }
 

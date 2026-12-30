@@ -7,6 +7,7 @@ import {
     type ReadProgress,
     saveProgress,
 } from "./api";
+import {type AppError, toAppError} from "./errors";
 
 const SAVE_DELAY_MS = 1000;
 const SKIPPING_MS = 500;
@@ -15,7 +16,7 @@ const SKIP_PAUSE_MS = 400;
 class Download {
     paths = $state<string[]>([]);
     total = $state(0);
-    error = $state<string | null>(null);
+    error = $state.raw<AppError | null>(null);
     /** Settles at the first page, not the last. */
     started: Promise<void>;
 
@@ -40,7 +41,7 @@ class Download {
                     resolve();
                 })
                 .catch((e) => {
-                    this.error = String(e);
+                    this.error = toAppError(e);
                     reject(e);
                 })
                 .finally(() => inProgress.delete(chapter.id));
@@ -67,7 +68,7 @@ export class Reader {
     page = $state(0);
 
     #opening = $state(false);
-    #openError = $state<string | null>(null);
+    #openError = $state.raw<AppError | null>(null);
     #download = $state<Download | null>(null);
 
     #pendingSave: { timer: ReturnType<typeof setTimeout>; run: () => Promise<void> } | null = null;
@@ -105,7 +106,7 @@ export class Reader {
     }
 
     /** Only set if it stops you from seeing the current page. */
-    get error(): string | null {
+    get error(): AppError | null {
         if (this.#openError) return this.#openError;
         return this.src ? null : (this.#download?.error ?? null);
     }
@@ -153,7 +154,7 @@ export class Reader {
             // With one page, there's no page turn to save on.
             if (this.total === 1 && !progress) this.#saveSoon();
         } catch (e) {
-            if (request === this.#request) this.#openError = String(e);
+            if (request === this.#request) this.#openError = toAppError(e);
         } finally {
             if (request === this.#request) this.#opening = false;
         }

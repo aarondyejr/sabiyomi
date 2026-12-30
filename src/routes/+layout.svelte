@@ -3,8 +3,10 @@
     import {icons} from '@iconify-json/lucide'
     import {addCollection} from '@iconify/svelte'
 
-    import {Button, Header, Input} from 'sv5ui';
+    import {Button, Header, Icon, Input} from 'sv5ui';
     import Cover from "../lib/Cover.svelte";
+    import {describeError} from "../lib/errors.ts";
+    import Skeleton from "../lib/Skeleton.svelte";
     import {summarize} from "../lib/description.ts";
     import {Suggestions} from "../lib/search.svelte.ts";
     import {goto} from "$app/navigation";
@@ -16,6 +18,11 @@
     addCollection(icons)
 
     const suggestions = new Suggestions();
+
+    // Nothing to show until you've typed something.
+    const menuFilled = $derived(
+        suggestions.results.length > 0 || suggestions.loading || suggestions.noMatches || suggestions.error !== null
+    );
 
     const {children} = $props();
 
@@ -77,38 +84,72 @@
                ui={{base: "focus:ring-1 focus:ring-outline"}}
                variant="soft"/>
 
-        {#if menuOpen && suggestions.results.length > 0}
+        {#if menuOpen && menuFilled}
             <div class="absolute inset-x-0 top-full mt-2 max-h-[calc(100dvh-5rem)] overflow-y-auto rounded-md bg-surface-container-high shadow-xl shadow-black/50 ring ring-outline-variant">
-                <ul class="py-1">
-                    {#each suggestions.results as result (result.id)}
-                        <li>
-                            <a onclick={() => {
-                                 menuOpen = false
-                                 suggestions.clear()
-                            }}
-                               class="flex gap-4 px-4 py-3 hover:bg-surface-container-highest focus-visible:bg-surface-container-highest focus-visible:outline-none"
-                               href={`/manga/${result.id}`}>
-                                <span class="block aspect-5/7 w-16 shrink-0 self-start overflow-hidden rounded-xs bg-surface-container">
-                                    <Cover manga={result} size="small"/>
-                                </span>
-                                <span class="min-w-0 flex-1">
-                                    <span class="flex items-baseline gap-3">
-                                        <span class="min-w-0 flex-1 truncate font-bold">{result.title}</span>
-                                        <span class="shrink-0 text-xs text-on-surface-variant capitalize">{result.status}</span>
+                {#if suggestions.results.length > 0}
+                    <ul class="py-1">
+                        {#each suggestions.results as result (result.id)}
+                            <li>
+                                <a onclick={() => {
+                                     menuOpen = false
+                                     suggestions.clear()
+                                }}
+                                   class="flex gap-4 px-4 py-3 hover:bg-surface-container-highest focus-visible:bg-surface-container-highest focus-visible:outline-none"
+                                   href={`/manga/${result.id}`}>
+                                    <span class="block aspect-5/7 w-16 shrink-0 self-start overflow-hidden rounded-xs bg-surface-container">
+                                        <Cover manga={result} size="small"/>
                                     </span>
-                                    <span class="block truncate text-sm text-on-surface-variant">{result.authors.join(', ')}</span>
-                                    {#if result.description}
-                                        <span class="mt-1.5 line-clamp-2 text-xs leading-relaxed text-on-surface-variant">{summarize(result.description)}</span>
-                                    {/if}
-                                </span>
-                            </a>
-                        </li>
-                    {/each}
-                </ul>
-                <button type="submit"
-                        class="flex w-full cursor-pointer items-center justify-between border-t border-outline-variant px-4 py-3 text-left text-sm text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface">
-                    See all results
-                </button>
+                                    <span class="min-w-0 flex-1">
+                                        <span class="flex items-baseline gap-3">
+                                            <span class="min-w-0 flex-1 truncate font-bold">{result.title}</span>
+                                            <span class="shrink-0 text-xs text-on-surface-variant capitalize">{result.status}</span>
+                                        </span>
+                                        <span class="block truncate text-sm text-on-surface-variant">{result.authors.join(', ')}</span>
+                                        {#if result.description}
+                                            <span class="mt-1.5 line-clamp-2 text-xs leading-relaxed text-on-surface-variant">{summarize(result.description)}</span>
+                                        {/if}
+                                    </span>
+                                </a>
+                            </li>
+                        {/each}
+                    </ul>
+                    <button type="submit"
+                            class="flex w-full cursor-pointer items-center justify-between border-t border-outline-variant px-4 py-3 text-left text-sm text-on-surface-variant hover:bg-surface-container-highest hover:text-on-surface">
+                        See all results
+                    </button>
+                {:else if suggestions.error}
+                    {const {icon, title, text} = $derived(describeError(suggestions.error))}
+                    <div class="flex items-center gap-4 px-4 py-4" role="alert">
+                        <Icon class="shrink-0 text-on-surface-variant" name={icon} size={24}/>
+                        <div class="min-w-0 flex-1 text-sm">
+                            <p class="font-bold">{title}</p>
+                            <p class="mt-0.5 text-on-surface-variant">{text}</p>
+                        </div>
+                        <!-- Keeps the focus in the box, or the menu would close. -->
+                        <Button color="secondary" label="Try again" onclick={() => suggestions.retry()}
+                                onmousedown={(e: MouseEvent) => e.preventDefault()} size="sm" type="button"
+                                variant="soft"/>
+                    </div>
+                {:else if suggestions.loading}
+                    <Skeleton label="Searching">
+                        <div class="py-1">
+                            {#each {length: 3}, i (i)}
+                                <div class="flex gap-4 px-4 py-3">
+                                    <div class="aspect-5/7 w-16 shrink-0 rounded-xs bg-surface-container-highest"></div>
+                                    <div class="flex-1">
+                                        <div class="mt-1 h-4 w-3/5 rounded-xs bg-surface-container-highest"></div>
+                                        <div class="mt-2 h-3.5 w-2/5 rounded-xs bg-surface-container-highest"></div>
+                                        <div class="mt-3 h-3 rounded-xs bg-surface-container-highest"></div>
+                                    </div>
+                                </div>
+                            {/each}
+                        </div>
+                    </Skeleton>
+                {:else}
+                    <p class="px-4 py-5 text-sm text-on-surface-variant" role="status">
+                        Nothing found for “{suggestions.query.trim()}”
+                    </p>
+                {/if}
             </div>
         {/if}
     </form>
