@@ -32,6 +32,24 @@ mod tests {
     use super::*;
     use crate::error::ErrorKind;
 
+    /// If this fails, existing libraries won't open. Never edit a migration that's been
+    /// released, add a new one. If you didn't edit it, check its line endings.
+    #[test]
+    fn migrations_never_change() {
+        let checksums: Vec<String> = sqlx::migrate!()
+            .iter()
+            .map(|migration| {
+                let start = &migration.checksum[..8];
+                start.iter().map(|byte| format!("{byte:02x}")).collect()
+            })
+            .collect();
+
+        assert_eq!(
+            checksums,
+            ["9fe54bfaf3b5b579", "7556adb78680c0a6", "315c94c1af35b5ca"]
+        );
+    }
+
     #[tokio::test]
     async fn a_damaged_library_is_an_error() {
         let dir = tempdir().unwrap();

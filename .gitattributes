@@ -1,0 +1,4 @@
+# A library only opens if its migrations are byte for byte the ones it was made
+# with, line endings included. Git changes those on Windows unless it's told not to.
+sabiyomi-core/migrations/*.sql text eol=lf
+sabiyomi-core/migrations/0001_initial.sql text eol=crlf
