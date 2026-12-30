@@ -1,5 +1,6 @@
 <script lang="ts">
     import {getCover, type MangaSummary} from "./api.ts";
+    import {Icon} from "sv5ui";
 
     interface CardProps {
         manga: MangaSummary
@@ -16,10 +17,17 @@
         {:then src}
             {#if src}
                 <img class="size-full object-cover transition-[filter] group-hover:brightness-110" src={src} alt=""/>
+
+            {:else}
+                <div class="flex size-full items-center justify-center text-on-surface-variant/50">
+                    <Icon name="lucide:book-open" size={40}/>
+                </div>
             {/if}
 
         {:catch}
-            <!-- The empty frame is enough. -->
+            <div class="flex size-full items-center justify-center text-on-surface-variant/50">
+                <Icon name="lucide:book-open" size={40}/>
+            </div>
         {/await}
     </div>
     <span class="mt-3 line-clamp-2 leading-snug font-bold group-hover:text-primary">{manga.title}</span>

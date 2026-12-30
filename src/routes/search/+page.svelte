@@ -15,7 +15,9 @@
         {:then results}
             <ul class="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-x-5 gap-y-8">
                 {#each results as manga (manga.id)}
-                    <MangaCard manga={manga}/>
+                    <li>
+                        <MangaCard {manga}/>
+                    </li>
                 {:else}
                     <li class="col-span-full text-on-surface-variant">No manga found.</li>
                 {/each}

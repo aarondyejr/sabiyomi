@@ -17,7 +17,7 @@
 </script>
 
 <Header title="Sabiyomi" to="/"
-        ui={{container: "max-w-none"}}>
+        ui={{container: "max-w-none", center: "flex"}}>
     {#snippet left()}
         <Button href="/" color="secondary" leadingIcon="lucide:library" label="Library" variant="ghost">Library</Button>
     {/snippet}
