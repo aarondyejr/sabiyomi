@@ -7,6 +7,7 @@
     import {Suggestions} from "../lib/search.svelte.ts";
     import {goto} from "$app/navigation";
     import {page} from "$app/state";
+    import {onMount} from "svelte";
 
     let menuOpen = $state(false)
 
@@ -15,6 +16,20 @@
     const suggestions = new Suggestions();
 
     const {children} = $props();
+
+    // Long enough for the launch screen in app.html to play and stay a moment.
+    // Counted from when the app started, so loading time isn't added on top.
+    const SPLASH_MS = 2800;
+
+    onMount(() => {
+        const splash = document.getElementById("splash");
+        if (!splash) return;
+
+        setTimeout(() => {
+            splash.classList.add("done");
+            setTimeout(() => splash.remove(), 350);
+        }, Math.max(0, SPLASH_MS - performance.now()));
+    });
 </script>
 
 <Header title="Sabiyomi" to="/"

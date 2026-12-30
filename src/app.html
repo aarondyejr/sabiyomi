@@ -5,9 +5,123 @@
     <link href="%sveltekit.assets%/favicon.png" rel="icon"/>
     <meta content="width=device-width, initial-scale=1" name="viewport"/>
     <title>Sabiyomi</title>
+    <style>
+        /* The launch screen. It's in here because this file is the first thing
+           to load, before any of the app's own styles. */
+        body {
+            background: #261313;
+        }
+
+        #splash {
+            position: fixed;
+            inset: 0;
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 28px;
+            background: #261313;
+            transition: opacity 350ms ease-out;
+        }
+
+        #splash.done {
+            opacity: 0;
+        }
+
+        #splash .gutter,
+        #splash .band {
+            animation: wrap 1400ms 300ms cubic-bezier(0.45, 0, 0.3, 1) both;
+        }
+
+        #splash .band {
+            animation-delay: 450ms;
+        }
+
+        #splash .word {
+            animation: appear 500ms 1600ms ease-out both;
+        }
+
+        /* Only shows up if it's taking longer than usual. */
+        #splash .bar {
+            position: relative;
+            width: 128px;
+            height: 3px;
+            overflow: hidden;
+            background: #4d3230;
+            animation: appear 300ms 4s both;
+        }
+
+        #splash .bar::after {
+            content: "";
+            position: absolute;
+            inset: 0 60% 0 0;
+            background: #f0ae4b;
+            animation: slide 1.1s ease-in-out infinite alternate;
+        }
+
+        @keyframes wrap {
+            from {
+                transform: translateX(-100%);
+            }
+        }
+
+        @keyframes appear {
+            from {
+                opacity: 0;
+            }
+        }
+
+        @keyframes slide {
+            to {
+                transform: translateX(150%);
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            #splash .gutter,
+            #splash .band,
+            #splash .word {
+                animation: none;
+            }
+
+            #splash .bar::after {
+                animation-duration: 4s;
+            }
+        }
+    </style>
     %sveltekit.head%
 </head>
 <body data-sveltekit-preload-data="hover">
+<!-- The layout takes this away once the app is running. -->
+<div aria-label="Loading Sabiyomi" id="splash" role="status">
+    <svg aria-hidden="true" height="144" viewBox="24 24 464 464" width="144">
+        <clipPath id="tile">
+            <rect height="464" rx="96" width="464" x="24" y="24"/>
+        </clipPath>
+        <g clip-path="url(#tile)">
+            <path d="M0 0h512v512H0z" fill="#a63a28"/>
+            <path class="gutter" d="M0 394l512-72v190H0z" fill="#f1e6d2"/>
+            <path class="band" d="M0 422l512-72v162H0z" fill="#f0ae4b"/>
+            <path d="M160 257.7Q134.5 258.8 111.1 255.8Q87.7 252.7 69.2 244.2Q50.6 235.7 39.8 221.1Q29 206.5 29 184.6Q29 164.7 41.5 150.3Q54.1 136 75.6 129Q97.1 122 123.7 124.3Q118.2 115.8 113.2 106.9Q108.2 98 103.8 88.6Q75.8 90.7 49.4 91.8Q23.1 93 5 92.7L0 50.9Q15.5 52.6 39.5 52.5Q63.5 52.4 90.4 50.9Q87.2 38 85.3 25.2Q83.4 12.3 83.4 0H126.4Q126.4 12 127.8 24Q129.3 36 132.2 47.7Q160 45 184 41.1Q208 37.1 222.3 32.5L227.6 73.4Q214.4 76.3 192.7 79.3Q171.1 82.2 145.9 84.8Q154.7 102.1 167.4 117.6Q180.2 133.1 197.1 145.9L171.1 174.9Q159.7 167 146.4 162.8Q133.1 158.5 120.1 158.1Q107 157.6 96.4 160.6Q85.7 163.5 79.3 169.5Q72.8 175.5 72.8 184.6Q72.8 197.1 86.6 203.9Q100.3 210.6 124.2 212.6Q148 214.7 178.4 213.2Q174.3 218.8 170.2 227.1Q166.1 235.4 163.5 243.8Q160.9 252.1 160 257.7Z"
+                  fill="#f1e6d2" transform="translate(142.2 69.0)"/>
+        </g>
+    </svg>
+    <svg aria-hidden="true" class="word" height="30" viewBox="0 0 131.1 30.0" width="131">
+        <path d="M9.4 24.1Q6.4 24.1 3.9 22.8Q1.4 21.5 0 18.4L3.6 16.4Q4.5 18.1 5.9 19.1Q7.2 20 9.5 20Q11.8 20 12.5 19.3Q13.3 18.5 13.3 17.2Q13.3 16.4 12.9 15.8Q12.5 15.2 11.3 14.7Q10 14.1 7.4 13.5Q4.2 12.7 2.7 11.1Q1.2 9.4 1.2 6.9Q1.2 4.8 2.2 3.3Q3.2 1.7 4.9 0.9Q6.7 0 9.2 0Q11.4 0 13.1 0.7Q14.8 1.4 16 2.5Q17.2 3.6 17.9 4.9L14.5 7.5Q14 6.7 13.3 5.9Q12.6 5.1 11.6 4.6Q10.6 4.1 9.1 4.1Q7.5 4.1 6.6 4.7Q5.6 5.4 5.6 6.7Q5.6 7.2 5.9 7.8Q6.2 8.3 7.2 8.8Q8.2 9.4 10.5 9.9Q14.3 10.8 16.1 12.7Q17.8 14.5 17.8 17.1Q17.8 20.5 15.5 22.3Q13.2 24.1 9.4 24.1ZM26.6 23.8Q24 23.9 22.2 22.7Q20.5 21.4 20.5 19.1Q20.5 17.4 21.5 16.2Q22.5 15 24.1 14.3Q25.7 13.7 27.4 13.6Q28.2 13.6 28.9 13.7Q29.5 13.9 30.1 14.2V13.2Q30.1 11.8 29.5 11.4Q28.9 11 27.9 11Q26.5 11 25 11.5Q23.5 12 22.4 12.8L20.5 9.6Q21.9 8.7 23.8 8.1Q25.7 7.4 27.9 7.4Q30.9 7.4 32.5 8.6Q34.1 9.9 34.1 13.2V20.1Q34.1 20.7 34.4 20.8Q34.7 20.9 35.8 20.6V23.1Q35.3 23.4 34.5 23.6Q33.7 23.8 32.7 23.8Q30.8 23.8 30.3 22.5Q28.8 23.6 26.6 23.8ZM26.5 20.3Q28.2 20.2 29.2 19.6Q30.3 19 30.2 18Q30.2 17.2 29.5 17Q28.8 16.8 27.7 16.8Q26.2 16.9 25.3 17.6Q24.5 18.3 24.5 19.1Q24.5 19.7 25 20Q25.5 20.3 26.5 20.3ZM46.6 24Q44.1 24 42.4 22.1L42.2 23.6H38.7V0.3H42.8V8.9Q44.4 7.4 46.6 7.4Q48.8 7.4 50.5 8.4Q52.3 9.3 53.3 11.2Q54.3 13 54.3 15.7Q54.3 18.3 53.3 20.2Q52.3 22 50.5 23Q48.8 24 46.6 24ZM46.4 20.2Q48 20.2 49.1 19.1Q50.1 17.9 50.1 15.7Q50.1 13.5 49.1 12.3Q48 11.1 46.4 11.1Q44.8 11.1 43.8 12.3Q42.7 13.5 42.7 15.7Q42.7 17.9 43.8 19.1Q44.8 20.2 46.4 20.2ZM57.8 23.6V7.8H61.9V23.6ZM59.8 5.4Q58.8 5.4 58 4.7Q57.3 3.9 57.3 2.9Q57.3 1.8 58 1.1Q58.8 0.3 59.8 0.3Q60.9 0.3 61.6 1.1Q62.3 1.8 62.3 2.9Q62.3 3.9 61.6 4.7Q60.9 5.4 59.8 5.4ZM68.4 30Q67.6 30 66.9 30Q66.1 29.9 65.6 29.8V26Q66.7 26.3 67.9 26.3Q68.8 26.3 69.3 26.1Q69.7 25.9 69.9 25.5Q70.2 25 70.5 24.3L70.7 23.6L64.5 7.8H68.8L72.5 18.6L76.1 7.8H80.3L74 25.5Q73.5 27 72.8 28Q72.1 29 71.1 29.5Q70 30 68.4 30ZM89.6 24Q87.4 24 85.7 22.9Q83.9 21.9 82.9 20.1Q81.9 18.2 81.9 15.7Q81.9 13.2 82.9 11.3Q83.9 9.5 85.7 8.4Q87.4 7.4 89.6 7.4Q91.8 7.4 93.6 8.4Q95.3 9.5 96.3 11.3Q97.3 13.2 97.3 15.7Q97.3 18.2 96.3 20.1Q95.3 21.9 93.6 22.9Q91.8 24 89.6 24ZM89.6 20.2Q91.2 20.2 92.2 19.1Q93.2 17.9 93.2 15.7Q93.2 13.5 92.2 12.3Q91.2 11.1 89.6 11.1Q88 11.1 87.1 12.3Q86.1 13.5 86.1 15.7Q86.1 17.9 87.1 19.1Q88 20.2 89.6 20.2ZM100.3 23.6V7.8H104L104.3 9.6Q104.7 8.6 105.8 8Q106.8 7.4 108.2 7.4Q109.7 7.4 110.8 8.1Q111.9 8.8 112.6 10Q113.2 8.9 114.4 8.1Q115.6 7.4 117 7.4Q119.3 7.4 120.8 9Q122.2 10.7 122.2 13.6V23.6H118.1V14.6Q118.1 13.1 117.5 12.1Q116.9 11.1 116 11.1Q114.7 11.1 114 12.1Q113.3 13 113.3 14.9V23.6H109.2V14.6Q109.2 13.1 108.6 12.1Q108 11.1 107 11.1Q104.5 11.1 104.5 14.9V23.6ZM126.5 23.6V7.8H130.7V23.6ZM128.6 5.4Q127.5 5.4 126.8 4.7Q126 3.9 126 2.9Q126 1.8 126.8 1.1Q127.5 0.3 128.6 0.3Q129.6 0.3 130.4 1.1Q131.1 1.8 131.1 2.9Q131.1 3.9 130.4 4.7Q129.6 5.4 128.6 5.4Z"
+              fill="#f1e9df"/>
+    </svg>
+    <div class="bar"></div>
+</div>
+<script>
+    // Once per launch, so it doesn't play again when the page reloads.
+    try {
+        if (sessionStorage.getItem("launched")) document.getElementById("splash").remove();
+        sessionStorage.setItem("launched", "yes");
+    } catch {
+        // Then it just plays every time.
+    }
+</script>
 <div id="app">%sveltekit.body%</div>
 </body>
 </html>

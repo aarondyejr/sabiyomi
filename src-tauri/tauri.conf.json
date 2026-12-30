@@ -13,7 +13,8 @@
     "windows": [
       {
         "title": "Sabiyomi",
-        "maximized": true
+        "maximized": true,
+        "backgroundColor": "#261313"
       }
     ],
     "security": {
