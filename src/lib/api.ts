@@ -27,7 +27,6 @@ export type SearchResults = {
     total: number;
 };
 
-// TODO: review changes (new type)
 export type ChapterBatch = {
     chapters: ChapterSummary[];
     /** How many there are in all, not just in this batch. */
@@ -67,7 +66,6 @@ export function fetchChapters(mangaId: string, lang = "en"): Promise<ChapterSumm
     return invoke("fetch_chapters", {mangaId, lang});
 }
 
-// TODO: review changes (new command)
 /** One part of the list, in reading order. MangaDex gives at most 500 at once. */
 export function fetchChapterBatch(
     mangaId: string,

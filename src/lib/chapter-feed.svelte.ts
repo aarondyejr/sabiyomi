@@ -7,7 +7,6 @@ const FRESH_MS = 5 * 60 * 1000;
 
 const recent = new Map<string, { chapters: ChapterSummary[]; loadedAt: number }>();
 
-// TODO: review changes (fix 1: shows the first 100, then adds the rest)
 export class ChapterFeed {
     /** In reading order. Grows while `loading`. */
     chapters = $state.raw<ChapterSummary[]>([]);

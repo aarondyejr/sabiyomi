@@ -17,7 +17,6 @@
     const id = $derived(page.params.id ?? "");
     let details = $derived(getManga(id));
     const openChapterId = $derived(page.url.searchParams.get('chapter') ?? "")
-    // TODO: review changes (fix 2: chapters load at the same time as the details, not after)
     const feed = new ChapterFeed();
 
     $effect(() => {
@@ -59,7 +58,6 @@
                 </div>
             </section>
             <section class="min-w-0">
-                <!-- TODO: review changes (shows whatever has loaded so far) -->
                 {#if feed.chapters.length > 0}
                     {#if feed.error}
                         <div class="mb-6">

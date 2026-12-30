@@ -58,7 +58,6 @@
         else load(manga.id, chapters, loading);
     });
 
-    // TODO: review changes (now says if it found the chapter)
     /** False if the chapter isn't in the list, or not yet. */
     function showPageWith(chapterId: string): boolean {
         const index = grouped.findIndex(({main, others}) =>
@@ -76,7 +75,6 @@
         list?.scrollIntoView();
     }
 
-    // TODO: review changes (runs again as chapters arrive, so it handles a list that is still growing)
     let request = 0;
 
     async function load(mangaId: string, chapters: ChapterSummary[], loading: boolean) {
