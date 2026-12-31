@@ -139,6 +139,11 @@ export async function listProgress(chapterIds: string[]): Promise<Record<string,
     return invoke("list_progress", {chapterIds});
 }
 
+/** The newest version on GitHub, or null if this is already it. */
+export function newerVersion(): Promise<string | null> {
+    return invoke("newer_version");
+}
+
 // The reader saves on its way out, while the next page is already loading.
 async function savesToFinish() {
     await new Promise((resolve) => setTimeout(resolve));

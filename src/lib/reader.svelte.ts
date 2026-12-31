@@ -71,7 +71,7 @@ export class Reader {
     #openError = $state.raw<AppError | null>(null);
     #download = $state<Download | null>(null);
 
-    #pendingSave: { timer: ReturnType<typeof setTimeout>; run: () => Promise<void> } | null = null;
+    #pendingSave: { timer: ReturnType<typeof setTimeout>; run: () => Promise<void>, onlyOpened: boolean } | null = null;
     #preloaded: string | null = null;
     // Goes up with every open or close, so outdated ones can tell.
     #request = 0;
@@ -151,8 +151,8 @@ export class Reader {
             this.page = progress?.total === download.total ? progress.page : 0;
             this.#download = download;
 
-            // With one page, there's no page turn to save on.
-            if (this.total === 1 && !progress) this.#saveSoon();
+            // Opening a chapter counts as starting it, unless you leave right away.
+            if (!progress) this.#saveSoon(true);
         } catch (e) {
             if (request === this.#request) this.#openError = toAppError(e);
         } finally {
@@ -203,6 +203,12 @@ export class Reader {
         if (!pending) return;
 
         clearTimeout(pending.timer);
+
+        if (pending.onlyOpened) {
+            this.#pendingSave = null;
+            return
+        }
+
         await pending.run();
     }
 
@@ -214,7 +220,7 @@ export class Reader {
     }
 
     // Saves once you stop turning pages. Each new turn restarts the wait.
-    #saveSoon() {
+    #saveSoon(onlyOpened: boolean = false) {
         if (this.manga === null || this.chapter === null) return;
 
         // Another chapter may be open by the time this runs.
@@ -233,7 +239,7 @@ export class Reader {
         };
 
         if (this.#pendingSave) clearTimeout(this.#pendingSave.timer);
-        this.#pendingSave = {timer: setTimeout(run, SAVE_DELAY_MS), run};
+        this.#pendingSave = {timer: setTimeout(run, SAVE_DELAY_MS), run, onlyOpened};
     }
 
     // Losing your place shouldn't stop you from reading.

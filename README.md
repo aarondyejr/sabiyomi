@@ -47,7 +47,8 @@ then **Run anyway**. If you'd rather not, you can build it yourself below.
 chmod +x Sabiyomi_*.AppImage
 ```
 
-Sabiyomi doesn't update itself yet. To update, install the newer version over the old one. Your library stays.
+Sabiyomi asks GitHub for the newest version each time it starts, and shows a link at the top if you don't have it. It
+doesn't update itself yet, so install the newer version over the old one. Your library stays.
 
 Sabiyomi is still new, so expect some rough edges. If you run into one, please [report it](https://github.com/aarondyejr/sabiyomi/issues).
 

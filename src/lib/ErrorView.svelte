@@ -1,4 +1,5 @@
 <script lang="ts">
+    import {getVersion} from "@tauri-apps/api/app";
     import {Button, Icon} from "sv5ui";
     import type {Snippet} from "svelte";
     import {describeError, toAppError} from "./errors.ts";
@@ -23,7 +24,8 @@
     let copied = $state(false);
 
     async function copy() {
-        await navigator.clipboard.writeText(`${appError.kind}: ${appError.message}`);
+        const version = await getVersion();
+        await navigator.clipboard.writeText(`Sabiyomi ${version}\n${appError.kind}: ${appError.message}`);
         copied = true;
         setTimeout(() => copied = false, 2000);
     }

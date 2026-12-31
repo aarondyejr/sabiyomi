@@ -12,6 +12,7 @@ use sabiyomi_core::{
         cover::{self, CoverSize},
         download,
     },
+    updates,
 };
 use serde::Serialize;
 use tauri::{Manager, State, WebviewWindowBuilder, ipc::Channel};
@@ -182,6 +183,13 @@ async fn fetch_chapters(
         .map_err(AppError::from)
 }
 
+#[tauri::command]
+async fn newer_version(state: State<'_, AppState>) -> Result<Option<String>, AppError> {
+    updates::newer_version(&state.core.client)
+        .await
+        .map_err(AppError::from)
+}
+
 struct AppState {
     core: Core,
     library: Library,
@@ -231,6 +239,7 @@ pub fn run() {
             get_manga,
             list_last_read,
             list_progress,
+            newer_version,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

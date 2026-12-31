@@ -1,6 +1,6 @@
 {
   "name": "sabiyomi",
-  "version": "0.1.0",
+  "private": true,
   "description": "",
   "type": "module",
   "scripts": {

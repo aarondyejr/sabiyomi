@@ -1,6 +1,6 @@
 [package]
 name = "sabiyomi"
-version = "0.1.0"
+version.workspace = true
 description = "A free desktop manga reader"
 authors = ["Aaron Dye Jr"]
 license = "GPL-3.0-or-later"

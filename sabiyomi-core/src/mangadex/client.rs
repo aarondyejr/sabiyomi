@@ -29,9 +29,11 @@ pub struct Core {
 
 impl Core {
     pub fn new() -> Result<Self> {
+        let version = env!("CARGO_PKG_VERSION");
+
         let client = Client::builder()
             .timeout(Duration::from_secs(30))
-            .user_agent("sabiyomi/0.1.0")
+            .user_agent(format!("sabiyomi/{}", version))
             .build()?;
 
         Ok(Self {
@@ -216,6 +218,24 @@ mod tests {
     fn rejects_other_hosts() {
         assert!(!is_mangadex("https://abc.mangadex.network/data/x.png"));
         assert!(!is_mangadex("https://notmangadex.org/x.png"));
+    }
+
+    #[tokio::test]
+    async fn requests_say_which_version_of_the_app_sent_them() {
+        let api = MockServer::start().await;
+        Mock::given(path("/page.png"))
+            .respond_with(ResponseTemplate::new(200))
+            .mount(&api)
+            .await;
+
+        let url = format!("{}/page.png", api.uri());
+        Core::new().unwrap().fetch_page(&url).await.unwrap();
+
+        let requests = api.received_requests().await.unwrap();
+        assert_eq!(
+            requests[0].headers["user-agent"],
+            concat!("sabiyomi/", env!("CARGO_PKG_VERSION"))
+        );
     }
 
     #[tokio::test]

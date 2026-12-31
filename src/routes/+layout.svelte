@@ -3,7 +3,9 @@
     import {icons} from '@iconify-json/lucide'
     import {addCollection} from '@iconify/svelte'
 
+    import {getVersion} from "@tauri-apps/api/app";
     import {Button, Header, Icon, Input} from 'sv5ui';
+    import {newerVersion} from "../lib/api.ts";
     import Cover from "../lib/Cover.svelte";
     import {describeError} from "../lib/errors.ts";
     import Skeleton from "../lib/Skeleton.svelte";
@@ -25,6 +27,15 @@
     );
 
     const {children} = $props();
+
+    let version = $state<string | null>(null);
+    let update = $state<string | null>(null);
+
+    // Not worth bothering anyone about if either one fails.
+    onMount(() => {
+        getVersion().then((current) => version = current).catch(console.error);
+        newerVersion().then((newer) => update = newer).catch(console.error);
+    });
 
     // Counted from launch, so loading time isn't added on top.
     const SPLASH_MS = 2800;
@@ -48,7 +59,7 @@
     {/snippet}
 
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-    <form class="relative w-56 transition-[width] duration-200 ease-out focus-within:w-[min(40rem,55vw)] motion-reduce:transition-none"
+    <form class="relative w-56 transition-[width] duration-200 ease-out focus-within:w-[min(40rem,50vw)] motion-reduce:transition-none"
           onfocusin={() => menuOpen = true}
           onfocusout={(e) => {
               if (!e.currentTarget.contains(e.relatedTarget as Node | null)) menuOpen = false
@@ -154,14 +165,24 @@
         {/if}
     </form>
 
+    {#snippet right()}
+        {#if update}
+            <Button color="secondary" href="https://github.com/aarondyejr/sabiyomi/releases/latest"
+                    label={`Get ${update}`} leadingIcon="lucide:circle-arrow-up"
+                    title={`Version ${update} is out`} variant="ghost"/>
+        {/if}
+    {/snippet}
 </Header>
 
 <main class="flex-1">
     {@render children()}
 </main>
 
-<footer class="border-t border-outline-variant px-4 py-5 text-sm text-on-surface-variant sm:px-6 lg:px-8">
-    Manga from <a class="text-on-surface underline underline-offset-4 hover:text-primary" href="https://mangadex.org"
+<footer class="flex flex-wrap justify-between gap-x-8 gap-y-2 border-t border-outline-variant px-4 py-5 text-sm text-on-surface-variant sm:px-6 lg:px-8">
+    <p>Manga from <a class="text-on-surface underline underline-offset-4 hover:text-primary" href="https://mangadex.org"
                   rel="noreferrer" target="_blank">MangaDex</a>, translated by the groups named on each chapter.
-    Sabiyomi isn't affiliated with MangaDex.
+    Sabiyomi isn't affiliated with MangaDex.</p>
+    {#if version}
+        <p class="tabular-nums select-text">Version {version}</p>
+    {/if}
 </footer>

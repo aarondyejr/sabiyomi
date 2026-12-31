@@ -3270,6 +3270,7 @@ version = "0.1.0"
 dependencies = [
  "futures",
  "reqwest",
+ "semver",
  "serde",
  "serde_json",
  "sqlx",

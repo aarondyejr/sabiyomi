@@ -34,18 +34,19 @@
     let direction = $state<ReadingDirection>('rtl')
     let showOverlayUI = $state(false)
 
-    let finished = $state(false)
+    /** Shown in place of a page: you read to the end, or skipped ahead and have to pick a group. */
+    let endScreen = $state<'finished' | 'skipped' | null>(null)
 
     // CHANGED: the tips wait for the first page, and only ever show once.
     let tipsPending = $state(!tipsSeen())
-    const showTips = $derived(tipsPending && reader.isOpen && !reader.loading && !reader.error && !finished)
+    const showTips = $derived(tipsPending && reader.isOpen && !reader.loading && !reader.error && !endScreen)
 
     // CHANGED: where the mouse is, or null if it's on a button or outside the page area.
     let hoveredZone = $state<Zone | null>(null)
 
     // CHANGED: false when a click wouldn't do anything, so there's no arrow then.
-    const canGoForward = $derived(reader.isOpen && !reader.loading && (!finished || !!next?.sameGroup))
-    const canGoBackward = $derived(reader.isOpen && (finished || !reader.isFirst || !!previousVersion))
+    const canGoForward = $derived(reader.isOpen && !reader.loading && (!endScreen || !!next?.sameGroup))
+    const canGoBackward = $derived(reader.isOpen && (!!endScreen || !reader.isFirst || !!previousVersion))
     const canGoLeft = $derived(direction === 'rtl' ? canGoForward : canGoBackward)
     const canGoRight = $derived(direction === 'rtl' ? canGoBackward : canGoForward)
 
@@ -58,7 +59,7 @@
 
     $effect(() => {
         reader.open(manga, chapter)
-        finished = startFinished
+        endScreen = startFinished ? 'finished' : null
     })
 
     $effect(() => {
@@ -102,9 +103,10 @@
         // Don't run ahead of the download.
         if (!reader.isOpen || reader.loading) return;
 
-        if (!reader.isLast) reader.next();
-        else if (!finished) finished = true;
-        else if (next?.sameGroup) openChapter(next.sameGroup.id);
+        if (endScreen) {
+            if (next?.sameGroup) openChapter(next.sameGroup.id);
+        } else if (reader.isLast) endScreen = 'finished';
+        else reader.next();
 
         showOverlayUI = false
     }
@@ -112,7 +114,7 @@
     function backward() {
         if (!reader.isOpen) return;
 
-        if (finished) finished = false
+        if (endScreen) endScreen = null
         else if (!reader.isFirst) reader.previous()
         else if (previousVersion) openChapter(previousVersion.id)
 
@@ -121,7 +123,7 @@
 
     /** Counts from 0. Unlike `forward`, it leaves the overlay open. */
     function jumpTo(page: number) {
-        finished = false;
+        endScreen = null;
         reader.goTo(page);
     }
 
@@ -138,7 +140,7 @@
     // If another group did the next chapter, shows the end screen to pick one.
     function skipForward() {
         if (next?.sameGroup) openChapter(next.sameGroup.id);
-        else if (next && reader.isOpen) finished = true;
+        else if (next && reader.isOpen) endScreen ??= reader.isLast ? 'finished' : 'skipped';
     }
 
     function openChapter(id: string) {
@@ -173,6 +175,15 @@
 </script>
 
 <svelte:window onkeydown={handleKey}/>
+
+{#snippet otherVersions(versions: ChapterSummary[])}
+    <div class="mt-4 flex flex-wrap justify-center gap-2">
+        {#each versions as version (version.id)}
+            <Button onclick={() => openChapter(version.id)} variant="soft" color="secondary"
+                    disabled={!version.readable}>{version.groups.join(', ') || "No group"}</Button>
+        {/each}
+    </div>
+{/snippet}
 
 <div class="fixed inset-0 z-60 bg-surface-container-lowest">
     {#if showOverlayUI}
@@ -228,7 +239,15 @@
                 <Button color="secondary" label="Back" leadingIcon="lucide:arrow-left" onclick={() => history.back()}
                         size="lg" variant="soft"/>
             </ErrorView>
-        {:else if finished}
+        {:else if endScreen === 'skipped' && next}
+            <section class="flex max-w-md flex-col items-center px-6 text-center">
+                <h2 class="text-3xl font-black tracking-tight text-balance">Choose a version of chapter {next.chapterNumber}</h2>
+                <p class="mt-2 text-on-surface-variant">{chapter.groups.join(', ') || "This group"} didn't do this one</p>
+                {@render otherVersions(next.others)}
+                <Button class="mt-8" color="secondary" leadingIcon="lucide:arrow-left" onclick={backward}
+                        variant="ghost">Back to page {reader.page + 1}</Button>
+            </section>
+        {:else if endScreen}
             <section class="flex max-w-md flex-col items-center px-6 text-center">
                 <h2 class="text-3xl font-black tracking-tight text-balance">Finished {name(chapter)}</h2>
                 <p class="mt-2 text-on-surface-variant">Translated
@@ -241,12 +260,7 @@
                             trailingIcon="lucide:arrow-right">{name(next.sameGroup)}</Button>
                 {:else}
                     <p class="mt-8">This group didn't do chapter {next.chapterNumber}. Read it by:</p>
-                    <div class="mt-4 flex flex-wrap justify-center gap-2">
-                        {#each next.others as other (other.id)}
-                            <Button onclick={() => openChapter(other.id)} variant="soft" color="secondary"
-                                    disabled={!other.readable}>{other.groups.join(', ') || "No group"}</Button>
-                        {/each}
-                    </div>
+                    {@render otherVersions(next.others)}
                 {/if}
             </section>
         {:else if reader.isOpen}
