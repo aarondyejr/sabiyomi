@@ -48,6 +48,7 @@ export type ReadProgress = {
 
 export type LastRead = {
     mangaId: string;
+    chapterNumber: string | null,
     chapterId: string;
     page: number;
     total: number;
@@ -99,7 +100,8 @@ export function getManga(mangaId: string, lang?: string): Promise<MangaSummary> 
 export function downloadChapter(
     manga: MangaSummary,
     chapter: ChapterSummary,
-    onPage: (page: DownloadedPage) => void = () => {},
+    onPage: (page: DownloadedPage) => void = () => {
+    },
 ): Promise<string[]> {
     return invoke("download_chapter", {manga, chapter, onPage: new Channel(onPage)});
 }
@@ -118,9 +120,10 @@ export function loadProgress(chapterId: string): Promise<ReadProgress | null> {
     return invoke("load_progress", {chapterId});
 }
 
-export function saveProgress(chapterId: string, progress: ReadProgress): Promise<void> {
-    const save = invoke<void>("save_progress", {chapterId, progress});
-    lastSave = save.catch(() => {});
+export function saveProgress(chapterId: string, mangaId: string, chapterNumber: string | null, progress: ReadProgress): Promise<void> {
+    const save = invoke<void>("save_progress", {chapterId, mangaId, chapterNumber, progress});
+    lastSave = save.catch(() => {
+    });
     return save;
 }
 

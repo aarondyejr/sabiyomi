@@ -215,16 +215,18 @@ export class Reader {
 
     // Saves once you stop turning pages. Each new turn restarts the wait.
     #saveSoon() {
-        if (this.chapter === null) return;
+        if (this.manga === null || this.chapter === null) return;
 
         // Another chapter may be open by the time this runs.
         const chapterId = this.chapter.id;
+        const mangaId = this.manga.id;
+        const chapterNumber = this.chapter.chapterNumber;
         const progress: ReadProgress = {page: this.page, total: this.total};
 
         const run = async () => {
             this.#pendingSave = null;
             try {
-                await saveProgress(chapterId, progress);
+                await saveProgress(chapterId, mangaId, chapterNumber, progress);
             } catch (e) {
                 console.error("Couldn't save progress:", e);
             }

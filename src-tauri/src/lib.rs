@@ -142,11 +142,13 @@ async fn list_last_read(state: State<'_, AppState>) -> Result<Vec<LastRead>, App
 async fn save_progress(
     state: State<'_, AppState>,
     chapter_id: String,
+    manga_id: String,
+    chapter_number: Option<String>,
     progress: ReadProgress,
 ) -> Result<(), AppError> {
     state
         .library
-        .save_progress(&chapter_id, &progress)
+        .save_progress(&chapter_id, &progress, &manga_id, chapter_number.as_deref())
         .await
         .map_err(AppError::from)
 }

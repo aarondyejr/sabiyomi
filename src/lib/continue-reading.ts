@@ -1,10 +1,4 @@
-import {
-    type ChapterSummary,
-    fetchChapters,
-    type LastRead,
-    listLibraryChapters,
-    type ReadProgress,
-} from "./api";
+import {type ChapterSummary, fetchChapters, type LastRead, listLibraryChapters, type ReadProgress,} from "./api";
 import {findNextChapter, type NearbyChapter} from "./next-chapter";
 
 export type ContinueReading = {
@@ -31,14 +25,9 @@ export async function findContinueReading(
     lastRead: LastRead,
     chapters?: ChapterSummary[],
 ): Promise<ContinueReading | null> {
-    const {mangaId, chapterId, page, total} = lastRead;
-
-    const known = chapters ?? (await listLibraryChapters(mangaId));
-    const current = known.find((chapter) => chapter.id === chapterId);
-    if (!current) return null;
+    const {mangaId, chapterNumber, chapterId, page, total} = lastRead;
 
     if (!isFinished(lastRead)) {
-        const {chapterNumber} = current;
         return {
             chapterId,
             chapterNumber,
@@ -48,6 +37,10 @@ export async function findContinueReading(
             href: readerLink(mangaId, chapterId),
         };
     }
+
+    const known = chapters ?? (await listLibraryChapters(mangaId));
+    const current = known.find((chapter) => chapter.id === chapterId);
+    if (!current) return null;
 
     const next = chapters
         ? findNextChapter(chapters, current)

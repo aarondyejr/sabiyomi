@@ -46,7 +46,52 @@ mod tests {
 
         assert_eq!(
             checksums,
-            ["9fe54bfaf3b5b579", "7556adb78680c0a6", "315c94c1af35b5ca"]
+            [
+                "9fe54bfaf3b5b579",
+                "7556adb78680c0a6",
+                "315c94c1af35b5ca",
+                "06d23959e842ae73",
+            ]
+        );
+    }
+
+    /// Puts a library back to how 0.1.0 left it, then opens it again.
+    #[tokio::test]
+    async fn old_progress_finds_its_manga() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("library.db");
+
+        let pool = open(&path).await.unwrap();
+        for sql in [
+            "ALTER TABLE progress DROP COLUMN manga_id",
+            "ALTER TABLE progress DROP COLUMN chapter_number",
+            "DELETE FROM _sqlx_migrations WHERE version = 4",
+            "INSERT INTO manga (manga_id, title, status) VALUES ('m-1', 'One', ''), ('m-2', 'Two', '')",
+            "INSERT INTO downloads (chapter_id, manga_id, hash, language, chapter_number)
+             VALUES ('a', 'm-1', '', 'en', '12.5'), ('b', 'm-2', '', 'en', '3')",
+            "INSERT INTO progress (chapter_id, page, total)
+             VALUES ('a', 4, 20), ('b', 1, 9), ('deleted', 2, 9)",
+        ] {
+            sqlx::query(sql).execute(&pool).await.unwrap();
+        }
+        pool.close().await;
+
+        let pool = open(&path).await.unwrap();
+        let rows: Vec<(String, i64, Option<String>, Option<String>)> = sqlx::query_as(
+            "SELECT chapter_id, page, manga_id, chapter_number FROM progress ORDER BY chapter_id",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+
+        let some = |text: &str| Some(String::from(text));
+        assert_eq!(
+            rows,
+            [
+                (String::from("a"), 4, some("m-1"), some("12.5")),
+                (String::from("b"), 1, some("m-2"), some("3")),
+                (String::from("deleted"), 2, None, None),
+            ]
         );
     }
 
