@@ -2,11 +2,13 @@
     import {Reader} from "./reader.svelte.ts";
     import type {ChapterSummary, MangaSummary} from "./api.ts";
     import {onDestroy} from "svelte";
-    import {Button, useScrollLock} from "sv5ui";
+    import {Button, Icon, useScrollLock} from "sv5ui";
     import {findNextChapter, findPreviousChapter} from "./next-chapter.ts";
     import {goto} from "$app/navigation";
     import Cover from "./Cover.svelte";
     import ErrorView from "./ErrorView.svelte";
+    import ReaderTips from "./ReaderTips.svelte";
+    import {markTipsSeen, tipsSeen} from "./reader-tips.ts";
 
     interface ReaderProps {
         manga: MangaSummary,
@@ -14,6 +16,10 @@
         chapters: ChapterSummary[]
         startFinished?: boolean
     }
+
+    type ReadingDirection = 'ltr' | 'rtl'
+    // CHANGED: the three parts of the screen, shared by clicking and hovering.
+    type Zone = 'left' | 'middle' | 'right'
 
     const {manga, chapter, chapters, startFinished = false}: ReaderProps = $props();
 
@@ -25,11 +31,30 @@
     const previous = $derived(findPreviousChapter(chapters, chapter));
     const previousVersion = $derived(previous?.sameGroup ?? previous?.others.find((c) => c.readable))
 
+    let direction = $state<ReadingDirection>('rtl')
+    let showOverlayUI = $state(false)
+
+    let finished = $state(false)
+
+    // CHANGED: the tips wait for the first page, and only ever show once.
+    let tipsPending = $state(!tipsSeen())
+    const showTips = $derived(tipsPending && reader.isOpen && !reader.loading && !reader.error && !finished)
+
+    // CHANGED: where the mouse is, or null if it's on a button or outside the page area.
+    let hoveredZone = $state<Zone | null>(null)
+
+    // CHANGED: false when a click wouldn't do anything, so there's no arrow then.
+    const canGoForward = $derived(reader.isOpen && !reader.loading && (!finished || !!next?.sameGroup))
+    const canGoBackward = $derived(reader.isOpen && (finished || !reader.isFirst || !!previousVersion))
+    const canGoLeft = $derived(direction === 'rtl' ? canGoForward : canGoBackward)
+    const canGoRight = $derived(direction === 'rtl' ? canGoBackward : canGoForward)
+
+    const showLeftArrow = $derived(hoveredZone === 'left' && canGoLeft)
+    const showRightArrow = $derived(hoveredZone === 'right' && canGoRight)
+
     const downloadPercent = $derived(
         reader.downloaded ? (reader.downloaded.done / reader.downloaded.total) * 100 : 0
     );
-
-    let finished = $state(false)
 
     $effect(() => {
         reader.open(manga, chapter)
@@ -53,11 +78,24 @@
     }
 
     function handleKey(event: KeyboardEvent) {
-        if (event.target instanceof HTMLInputElement) return;
+        const slider = event.target instanceof HTMLInputElement && event.target.type === "range";
+        if (event.target instanceof HTMLInputElement && !slider) return;
 
-        if (event.key === "ArrowLeft") backward();
-        if (event.key === "ArrowRight") forward();
-        if (event.key === "Escape") history.back();
+        // Or the slider would move a page too.
+        if (slider && event.key.startsWith("Arrow")) event.preventDefault();
+
+        // CHANGED: with the tips open, these only close them.
+        if (showTips) {
+            if (event.key === "Escape" || event.key.startsWith("Arrow")) closeTips();
+            return;
+        }
+
+        if (event.key === "ArrowLeft") direction === 'rtl' ? forward() : backward();
+        if (event.key === "ArrowRight") direction === 'rtl' ? backward() : forward();
+        if (event.key === "Escape") {
+            if (showOverlayUI) showOverlayUI = false
+            else history.back()
+        }
     }
 
     function forward() {
@@ -67,6 +105,8 @@
         if (!reader.isLast) reader.next();
         else if (!finished) finished = true;
         else if (next?.sameGroup) openChapter(next.sameGroup.id);
+
+        showOverlayUI = false
     }
 
     function backward() {
@@ -75,6 +115,24 @@
         if (finished) finished = false
         else if (!reader.isFirst) reader.previous()
         else if (previousVersion) openChapter(previousVersion.id)
+
+        showOverlayUI = false
+    }
+
+    /** Counts from 0. Unlike `forward`, it leaves the overlay open. */
+    function jumpTo(page: number) {
+        finished = false;
+        reader.goTo(page);
+    }
+
+    // CHANGED: remembers it right away, so they're gone for good.
+    function closeTips() {
+        tipsPending = false;
+        markTipsSeen();
+    }
+
+    function switchDirection() {
+        direction = direction === 'rtl' ? 'ltr' : 'rtl';
     }
 
     // If another group did the next chapter, shows the end screen to pick one.
@@ -86,34 +144,69 @@
     function openChapter(id: string) {
         goto(`?chapter=${id}`, {replace: true});
     }
+
+    // CHANGED: this math was in handleReaderClick. Now hovering uses it too.
+    function zoneAt(event: MouseEvent): Zone | null {
+        const target = event.target as HTMLElement;
+
+        if (target.closest('button, a, input, [data-no-page-turn]')) return null;
+
+        const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+
+        const clickX = event.clientX - rect.left;
+        const ratio = clickX / rect.width;
+
+        // Split screen into Left (35%), Center UI Toggle (30%), Right (35%)
+        if (ratio < 0.35) return 'left';
+        if (ratio > 0.65) return 'right';
+        return 'middle';
+    }
+
+    function handleReaderClick(event: MouseEvent) {
+        // CHANGED: asks zoneAt instead of doing the math here.
+        const zone = zoneAt(event);
+
+        if (zone === 'left') direction === 'rtl' ? forward() : backward();
+        if (zone === 'right') direction === 'rtl' ? backward() : forward();
+        if (zone === 'middle') showOverlayUI = !showOverlayUI;
+    }
 </script>
 
 <svelte:window onkeydown={handleKey}/>
 
-<div class="fixed inset-0 z-60 flex flex-col bg-surface-container-lowest">
-    <header class="grid h-14 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 px-3">
-        <div class="flex min-w-0 items-center gap-2">
-            <Button aria-label="Back" color="secondary" leadingIcon="lucide:arrow-left" onclick={() => history.back()}
-                    variant="ghost"/>
-            <p class="truncate text-sm font-bold">{manga.title}</p>
-        </div>
-        <div class="flex min-w-0 items-center gap-1">
-            <Button aria-label="Previous chapter" color="secondary" disabled={!previousVersion}
-                    leadingIcon="lucide:skip-back"
-                    onclick={() => previousVersion && openChapter(previousVersion.id)}
-                    size="sm" title="Previous chapter" variant="ghost"/>
-            <p class="max-w-[30vw] min-w-24 truncate text-center text-sm">{name(chapter)}</p>
-            <Button aria-label="Next chapter" color="secondary" disabled={!next}
-                    leadingIcon="lucide:skip-forward" onclick={skipForward}
-                    size="sm" title="Next chapter" variant="ghost"/>
-        </div>
-        {#if reader.isOpen}
-            <p class="pr-3 text-right text-sm text-on-surface-variant tabular-nums">
-                {reader.page + 1} of {reader.total}
-            </p>
-        {/if}
-    </header>
-    <div class="flex min-h-0 flex-1 items-center justify-center">
+<div class="fixed inset-0 z-60 bg-surface-container-lowest">
+    {#if showOverlayUI}
+        <header class="absolute inset-x-0 top-0 grid h-14 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 border-b border-outline-variant bg-surface-container px-3">
+            <div class="flex min-w-0 items-center gap-2">
+                <Button aria-label="Back" color="secondary" leadingIcon="lucide:arrow-left"
+                        onclick={() => history.back()}
+                        variant="ghost"/>
+                <p class="truncate text-sm font-bold">{manga.title}</p>
+            </div>
+            <div class="flex min-w-0 items-center gap-1">
+                <Button aria-label="Previous chapter" color="secondary" disabled={!previousVersion}
+                        leadingIcon="lucide:skip-back"
+                        onclick={() => previousVersion && openChapter(previousVersion.id)}
+                        size="sm" title="Previous chapter" variant="ghost"/>
+                <p class="max-w-[30vw] min-w-24 truncate text-center text-sm">{name(chapter)}</p>
+                <Button aria-label="Next chapter" color="secondary" disabled={!next}
+                        leadingIcon="lucide:skip-forward" onclick={skipForward}
+                        size="sm" title="Next chapter" variant="ghost"/>
+            </div>
+            {#if reader.isOpen}
+                <p class="pr-3 text-right text-sm text-on-surface-variant tabular-nums">
+                    {reader.page + 1} of {reader.total}
+                </p>
+            {/if}
+        </header>
+    {/if}
+
+    <!-- svelte-ignore a11y_click_events_have_key_events -->
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <!-- CHANGED: keeps track of the mouse, and shows a pointer on a side that does something. -->
+    <div class={["flex size-full items-center justify-center", (showLeftArrow || showRightArrow) && "cursor-pointer"]}
+         onclick={handleReaderClick} onmouseleave={() => hoveredZone = null}
+         onmousemove={(event) => hoveredZone = zoneAt(event)}>
         {#if reader.loading}
             <div class="relative aspect-5/7 w-64 animate-[fade-in_200ms_200ms_both] overflow-hidden rounded-sm bg-surface-container-high shadow-xl shadow-black/50">
                 <Cover {manga}/>
@@ -157,11 +250,47 @@
                 {/if}
             </section>
         {:else if reader.isOpen}
-            <img alt={`Page ${reader.page + 1}`} class="size-full object-contain" src={reader.src}/>
+            <img alt={`Page ${reader.page + 1}`} draggable="false"
+                 class="select-none size-full object-contain pointer-events-none"
+                 src={reader.src}/>
         {/if}
     </div>
-    <div class="mt-2 h-1 shrink-0 bg-surface-container-high">
+
+    <!-- CHANGED: the arrows. They're always there, so they can fade both ways, and clicks go through them. -->
+    {#snippet arrow(icon: string, visible: boolean, side: string)}
+        <div aria-hidden="true"
+             class={["pointer-events-none absolute top-1/2 -translate-y-1/2 rounded-full bg-surface-container/80 p-3 text-on-surface transition-opacity duration-200 motion-reduce:transition-none", side, visible ? "opacity-100" : "opacity-0"]}>
+            <Icon name={icon} size={28}/>
+        </div>
+    {/snippet}
+    {@render arrow("lucide:chevron-left", showLeftArrow, "left-6")}
+    {@render arrow("lucide:chevron-right", showRightArrow, "right-6")}
+
+    <!-- svelte-ignore class_directive_deprecated -->
+    <div class={`absolute inset-x-0 bottom-0 h-1 bg-surface-container-high`} dir={direction}>
         <div class="h-full bg-primary"
              style:width={`${progress}%`}></div>
     </div>
+
+    {#if showOverlayUI}
+        <footer class="absolute inset-x-0 bottom-0 flex h-16 items-center gap-4 border-t border-outline-variant bg-surface-container px-4">
+            <!-- Flips the numbers along with the slider. -->
+            <div class="flex min-w-0 flex-1 items-center gap-4" dir={direction}>
+                <span class="w-8 text-end text-sm tabular-nums">{reader.page + 1}</span>
+                <input type="range" class="min-w-0 flex-1 cursor-pointer accent-primary" aria-label="Page"
+                       aria-valuetext={`Page ${reader.page + 1} of ${reader.total}`}
+                       disabled={!reader.isOpen} min={0} max={Math.max(reader.total - 1, 0)} value={reader.page}
+                       oninput={(event) => jumpTo(event.currentTarget.valueAsNumber)}/>
+                <span class="w-8 text-sm text-on-surface-variant tabular-nums">{reader.total}</span>
+            </div>
+            <Button variant="soft" color="secondary" size="sm" onclick={switchDirection}
+                    leadingIcon={direction === 'rtl' ? 'lucide:arrow-left' : 'lucide:arrow-right'}
+                    title="Switch reading direction">{direction === 'rtl' ? 'Right to left' : 'Left to right'}</Button>
+        </footer>
+    {/if}
+
+    <!-- CHANGED: last, so it sits on top of everything else. -->
+    {#if showTips}
+        <ReaderTips {direction} onclose={closeTips}/>
+    {/if}
 </div>
