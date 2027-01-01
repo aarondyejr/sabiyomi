@@ -30,7 +30,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div aria-label="How to use the reader" aria-modal="true"
-     class="absolute inset-0 flex animate-[fade-in_200ms_both] cursor-pointer flex-col bg-surface-container-lowest/90 motion-reduce:animate-none"
+     class="absolute inset-0 z-2 flex animate-[fade-in_200ms_both] cursor-pointer flex-col bg-surface-container-lowest/90 motion-reduce:animate-none"
      bind:this={dialog} onclick={onclose} role="dialog" tabindex="-1">
     <!-- The same widths as the click zones in ReaderView. -->
     <div class="grid min-h-0 flex-1 grid-cols-[35%_30%_35%] divide-x divide-dashed divide-outline">
@@ -39,7 +39,7 @@
         {@render zone("lucide:chevron-right", right, "Click this side")}
     </div>
     <div class="flex shrink-0 flex-col items-center gap-4 border-t border-dashed border-outline px-6 py-8 text-center">
-        <p class="text-sm text-on-surface-variant">The left and right arrow keys turn pages too. Escape leaves the reader.</p>
+        <p class="text-sm text-on-surface-variant">The left and right arrow keys turn pages too. Hold Ctrl and scroll to zoom in. Escape leaves the reader.</p>
         <Button label="Start reading" size="lg"/>
     </div>
 </div>

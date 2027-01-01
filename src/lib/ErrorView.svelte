@@ -56,7 +56,7 @@
                 <Button color="secondary" label={copied ? "Copied" : "Copy"}
                         leadingIcon={copied ? "lucide:check" : "lucide:copy"} onclick={copy} size="sm"
                         variant="ghost"/>
-                <Button color="secondary" href="https://github.com/aarondyejr/sabiyomi/issues" label="Report a problem"
+                <Button color="secondary" href="https://github.com/aarondyejr/sabiyomi/issues/new?template=bug_report.yml" label="Report a problem"
                         leadingIcon="lucide:external-link" size="sm" variant="ghost"/>
             </div>
         </details>

@@ -9,6 +9,7 @@
     import ErrorView from "./ErrorView.svelte";
     import ReaderTips from "./ReaderTips.svelte";
     import {markTipsSeen, tipsSeen} from "./reader-tips.ts";
+    import {Zoom} from "./zoom.svelte.ts";
 
     interface ReaderProps {
         manga: MangaSummary,
@@ -24,6 +25,7 @@
     const {manga, chapter, chapters, startFinished = false}: ReaderProps = $props();
 
     const reader = new Reader();
+    const zoom = new Zoom();
 
     const progress = $derived(reader.isOpen ? ((reader.page + 1) / reader.total) * 100 : 0);
 
@@ -37,9 +39,11 @@
     /** Shown in place of a page: you read to the end, or skipped ahead and have to pick a group. */
     let endScreen = $state<'finished' | 'skipped' | null>(null)
 
+    const pageShowing = $derived(reader.isOpen && !reader.loading && !reader.error && !endScreen)
+
     // CHANGED: the tips wait for the first page, and only ever show once.
     let tipsPending = $state(!tipsSeen())
-    const showTips = $derived(tipsPending && reader.isOpen && !reader.loading && !reader.error && !endScreen)
+    const showTips = $derived(tipsPending && pageShowing)
 
     // CHANGED: where the mouse is, or null if it's on a button or outside the page area.
     let hoveredZone = $state<Zone | null>(null)
@@ -52,6 +56,10 @@
 
     const showLeftArrow = $derived(hoveredZone === 'left' && canGoLeft)
     const showRightArrow = $derived(hoveredZone === 'right' && canGoRight)
+
+    // Where a drag last was, or null if the button isn't down.
+    let dragFrom: { x: number, y: number } | null = null
+    let dragging = $state(false)
 
     const downloadPercent = $derived(
         reader.downloaded ? (reader.downloaded.done / reader.downloaded.total) * 100 : 0
@@ -91,12 +99,82 @@
             return;
         }
 
+        if (pageShowing && zoomKey(event)) {
+            event.preventDefault();
+            return;
+        }
+
         if (event.key === "ArrowLeft") direction === 'rtl' ? forward() : backward();
         if (event.key === "ArrowRight") direction === 'rtl' ? backward() : forward();
         if (event.key === "Escape") {
             if (showOverlayUI) showOverlayUI = false
             else history.back()
         }
+    }
+
+    /** True if it was one of the zoom keys. With Ctrl, they zoom the whole app instead. */
+    function zoomKey(event: KeyboardEvent): boolean {
+        if (event.ctrlKey || event.metaKey || event.altKey) return false;
+
+        if (event.key === "+" || event.key === "=") zoom.step(1);
+        else if (event.key === "-" || event.key === "_") zoom.step(-1);
+        else if (event.key === "0") zoom.reset();
+        else if (event.key === "ArrowUp") zoom.pan(0, 120, true);
+        else if (event.key === "ArrowDown") zoom.pan(0, -120, true);
+        else return false;
+
+        return true;
+    }
+
+    function handleWheel(event: WheelEvent) {
+        // Or Ctrl would zoom the whole app too.
+        if (event.ctrlKey) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+        if (!pageShowing || showTips) return;
+
+        // Some mice count in lines instead of pixels.
+        const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 33 : 1;
+        const y = event.deltaY * unit;
+        // Nobody scrolls perfectly straight on a trackpad, and the page would drift sideways.
+        const x = Math.abs(event.deltaX) * 2 < Math.abs(event.deltaY) ? 0 : event.deltaX * unit;
+        // A mouse wheel moves in big steps, so those get smoothed out. Trackpads already are smooth.
+        const big = Math.abs(x) + Math.abs(y) >= 50;
+
+        if (event.ctrlKey) {
+            const area = (event.currentTarget as HTMLElement).getBoundingClientRect();
+            zoom.zoomBy(Math.exp(-y * (big ? 0.0018 : 0.01)), event.clientX - area.left, event.clientY - area.top, big);
+        } else zoom.pan(-x, -y, big);
+    }
+
+    function startDrag(event: PointerEvent) {
+        dragging = false;
+        if (event.button !== 0 || !pageShowing || !zoom.canPan || !zoneAt(event)) return;
+        dragFrom = {x: event.clientX, y: event.clientY};
+    }
+
+    function drag(event: PointerEvent) {
+        if (!dragFrom) return;
+
+        const x = event.clientX - dragFrom.x;
+        const y = event.clientY - dragFrom.y;
+        if (!dragging) {
+            // Hands shake a little, and that should still be a click.
+            if (Math.hypot(x, y) < 6) return;
+            dragging = true;
+            hoveredZone = null;
+            (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+        }
+
+        zoom.pan(x, y);
+        dragFrom = {x: event.clientX, y: event.clientY};
+    }
+
+    function stopDrag() {
+        dragFrom = null;
+        // The click comes right after this, and needs to know it was a drag.
+        setTimeout(() => dragging = false);
     }
 
     function forward() {
@@ -165,6 +243,8 @@
     }
 
     function handleReaderClick(event: MouseEvent) {
+        if (dragging) return;
+
         // CHANGED: asks zoneAt instead of doing the math here.
         const zone = zoneAt(event);
 
@@ -193,7 +273,7 @@
 
 <div class="fixed inset-0 z-60 bg-surface-container-lowest">
     {#if showOverlayUI}
-        <header class="absolute inset-x-0 top-0 grid h-14 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 border-b border-outline-variant bg-surface-container px-3">
+        <header class="absolute inset-x-0 top-0 z-1 grid h-14 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 border-b border-outline-variant bg-surface-container px-3">
             <div class="flex min-w-0 items-center gap-2">
                 <Button aria-label="Back" color="secondary" leadingIcon="lucide:arrow-left"
                         onclick={() => history.back()}
@@ -221,9 +301,12 @@
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <!-- CHANGED: keeps track of the mouse, and shows a pointer on a side that does something. -->
-    <div class={["flex size-full items-center justify-center", (showLeftArrow || showRightArrow) && "cursor-pointer"]}
+    <div class={["relative flex size-full items-center justify-center overflow-hidden", dragging ? "cursor-grabbing" : pageShowing && zoom.canPan ? "cursor-grab" : (showLeftArrow || showRightArrow) && "cursor-pointer"]}
+         bind:clientHeight={zoom.viewHeight} bind:clientWidth={zoom.viewWidth}
          onclick={handleReaderClick} onmouseleave={() => hoveredZone = null}
-         onmousemove={(event) => hoveredZone = zoneAt(event)}>
+         onmousemove={(event) => hoveredZone = dragging ? null : zoneAt(event)}
+         onpointercancel={stopDrag} onpointerdown={startDrag} onpointermove={drag} onpointerup={stopDrag}
+         onwheel={handleWheel}>
         {#if reader.loading}
             <div class="relative aspect-5/7 w-64 animate-[fade-in_200ms_200ms_both] overflow-hidden rounded-sm bg-surface-container-high shadow-xl shadow-black/50">
                 <Cover {manga}/>
@@ -271,8 +354,11 @@
             </section>
         {:else if reader.isOpen}
             <img alt={`Page ${reader.page + 1}`} draggable="false"
-                 class="select-none size-full object-contain pointer-events-none"
-                 src={reader.src}/>
+                 class={["pointer-events-none absolute max-w-none object-contain select-none", zoom.animate && "transition-[left,top,width,height] duration-150 ease-out motion-reduce:transition-none"]}
+                 onload={(event) => zoom.showPage(event.currentTarget as HTMLImageElement, direction)}
+                 src={reader.src}
+                 style:height={`${zoom.height}px`} style:left={`${zoom.left}px`}
+                 style:top={`${zoom.top}px`} style:width={`${zoom.width}px`}/>
         {/if}
     </div>
 
@@ -302,6 +388,20 @@
                        disabled={!reader.isOpen} min={0} max={Math.max(reader.total - 1, 0)} value={reader.page}
                        oninput={(event) => jumpTo(event.currentTarget.valueAsNumber)}/>
                 <span class="w-8 text-sm text-on-surface-variant tabular-nums">{reader.total}</span>
+            </div>
+            <div class="flex shrink-0 items-center gap-1">
+                <Button aria-label="Zoom out" color="secondary" disabled={!pageShowing || !zoom.canZoomOut}
+                        leadingIcon="lucide:zoom-out" onclick={() => zoom.step(-1)} size="sm" title="Zoom out (-)"
+                        variant="ghost"/>
+                <Button class="w-14 justify-center tabular-nums" color="secondary" disabled={!pageShowing}
+                        onclick={() => zoom.reset()} size="sm" title="Fit the whole page (0)"
+                        variant="ghost">{Math.round(zoom.percent)}%</Button>
+                <Button aria-label="Zoom in" color="secondary" disabled={!pageShowing || !zoom.canZoomIn}
+                        leadingIcon="lucide:zoom-in" onclick={() => zoom.step(1)} size="sm" title="Zoom in (+)"
+                        variant="ghost"/>
+                <Button active={zoom.fitsWidth} activeVariant="soft" aria-pressed={zoom.fitsWidth} color="secondary"
+                        disabled={!pageShowing} leadingIcon="lucide:move-horizontal"
+                        onclick={() => zoom.toggleFitWidth(direction)} size="sm" variant="ghost">Fit width</Button>
             </div>
             <Button variant="soft" color="secondary" size="sm" onclick={switchDirection}
                     leadingIcon={direction === 'rtl' ? 'lucide:arrow-left' : 'lucide:arrow-right'}
