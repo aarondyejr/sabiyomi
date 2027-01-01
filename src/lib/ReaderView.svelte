@@ -19,7 +19,6 @@
     }
 
     type ReadingDirection = 'ltr' | 'rtl'
-    // CHANGED: the three parts of the screen, shared by clicking and hovering.
     type Zone = 'left' | 'middle' | 'right'
 
     const {manga, chapter, chapters, startFinished = false}: ReaderProps = $props();
@@ -41,14 +40,11 @@
 
     const pageShowing = $derived(reader.isOpen && !reader.loading && !reader.error && !endScreen)
 
-    // CHANGED: the tips wait for the first page, and only ever show once.
     let tipsPending = $state(!tipsSeen())
     const showTips = $derived(tipsPending && pageShowing)
 
-    // CHANGED: where the mouse is, or null if it's on a button or outside the page area.
     let hoveredZone = $state<Zone | null>(null)
 
-    // CHANGED: false when a click wouldn't do anything, so there's no arrow then.
     const canGoForward = $derived(reader.isOpen && !reader.loading && (!endScreen || !!next?.sameGroup))
     const canGoBackward = $derived(reader.isOpen && (!!endScreen || !reader.isFirst || !!previousVersion))
     const canGoLeft = $derived(direction === 'rtl' ? canGoForward : canGoBackward)
@@ -93,7 +89,6 @@
         // Or the slider would move a page too.
         if (slider && event.key.startsWith("Arrow")) event.preventDefault();
 
-        // CHANGED: with the tips open, these only close them.
         if (showTips) {
             if (event.key === "Escape" || event.key.startsWith("Arrow")) closeTips();
             return;
@@ -205,7 +200,6 @@
         reader.goTo(page);
     }
 
-    // CHANGED: remembers it right away, so they're gone for good.
     function closeTips() {
         tipsPending = false;
         markTipsSeen();
@@ -225,7 +219,6 @@
         goto(`?chapter=${id}`, {replace: true});
     }
 
-    // CHANGED: this math was in handleReaderClick. Now hovering uses it too.
     function zoneAt(event: MouseEvent): Zone | null {
         const target = event.target as HTMLElement;
 
@@ -245,7 +238,6 @@
     function handleReaderClick(event: MouseEvent) {
         if (dragging) return;
 
-        // CHANGED: asks zoneAt instead of doing the math here.
         const zone = zoneAt(event);
 
         if (zone === 'left') direction === 'rtl' ? forward() : backward();
@@ -300,7 +292,6 @@
 
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <!-- CHANGED: keeps track of the mouse, and shows a pointer on a side that does something. -->
     <div class={["relative flex size-full items-center justify-center overflow-hidden", dragging ? "cursor-grabbing" : pageShowing && zoom.canPan ? "cursor-grab" : (showLeftArrow || showRightArrow) && "cursor-pointer"]}
          bind:clientHeight={zoom.viewHeight} bind:clientWidth={zoom.viewWidth}
          onclick={handleReaderClick} onmouseleave={() => hoveredZone = null}
@@ -362,7 +353,6 @@
         {/if}
     </div>
 
-    <!-- CHANGED: the arrows. They're always there, so they can fade both ways, and clicks go through them. -->
     {#snippet arrow(icon: string, visible: boolean, side: string)}
         <div aria-hidden="true"
              class={["pointer-events-none absolute top-1/2 -translate-y-1/2 rounded-full bg-surface-container/80 p-3 text-on-surface transition-opacity duration-200 motion-reduce:transition-none", side, visible ? "opacity-100" : "opacity-0"]}>
@@ -409,7 +399,6 @@
         </footer>
     {/if}
 
-    <!-- CHANGED: last, so it sits on top of everything else. -->
     {#if showTips}
         <ReaderTips {direction} onclose={closeTips}/>
     {/if}
