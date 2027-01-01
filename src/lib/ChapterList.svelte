@@ -114,7 +114,7 @@
     }
 
     function details(chapter: ChapterSummary) {
-        if (!chapter.readable) return "On another site";
+        if (!chapter.readable) return chapter.externalUrl ? "On another site" : "Not available";
 
         const pages = `${chapter.pageCount} ${chapter.pageCount === 1 ? "page" : "pages"}`;
         return chapter.volume ? `Vol. ${chapter.volume}, ${pages}` : pages;
@@ -142,28 +142,41 @@
 </div>
 
 {#snippet row(chapter: ChapterSummary, isOther: boolean)}
+    {const style = $derived(["flex min-w-0 flex-1 cursor-pointer items-center gap-5 px-3 text-left hover:bg-surface-container focus-visible:bg-surface-container focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent", isOther ? "py-2.5" : "py-3.5"])}
+    {#if !chapter.readable && chapter.externalUrl}
+        <a class={style} href={chapter.externalUrl} rel="noreferrer" target="_blank">
+            {@render rowContent(chapter, isOther)}
+        </a>
+    {:else}
+        <button class={style} disabled={!chapter.readable} onclick={() => goto(`?chapter=${chapter.id}`)}>
+            {@render rowContent(chapter, isOther)}
+        </button>
+    {/if}
+{/snippet}
+
+{#snippet rowContent(chapter: ChapterSummary, isOther: boolean)}
     {const read = $derived(progress[chapter.id])}
     {const finished = $derived(read && isFinished(read))}
-    <button onclick={() => goto(`?chapter=${chapter.id}`)} disabled={!chapter.readable}
-            class={["flex min-w-0 flex-1 cursor-pointer items-center gap-5 px-3 text-left hover:bg-surface-container focus-visible:bg-surface-container focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent", isOther ? "py-2.5" : "py-3.5"]}>
-        <span class={["w-14 shrink-0 text-2xl font-black tabular-nums", finished && "text-on-surface-variant", read && !finished && "text-primary"]}>{isOther ? "" : chapter.chapterNumber}</span>
-        <span class="min-w-0 flex-1">
-            {#if !isOther}
-                <span class={["block truncate font-bold", finished && "text-on-surface-variant"]}>{name(chapter)}</span>
+    <span class={["w-14 shrink-0 text-2xl font-black tabular-nums", finished && "text-on-surface-variant", read && !finished && "text-primary"]}>{isOther ? "" : chapter.chapterNumber}</span>
+    <span class="min-w-0 flex-1">
+        {#if !isOther}
+            <span class={["block truncate font-bold", finished && "text-on-surface-variant"]}>{name(chapter)}</span>
+        {/if}
+        <span class="block truncate text-sm text-on-surface-variant">{chapter.groups.join(', ') || "No group"}</span>
+    </span>
+    <span class="flex shrink-0 items-center gap-1.5 text-sm text-on-surface-variant tabular-nums">
+        {#if finished}
+            <Icon class="text-success" name="lucide:check" size={16}/>
+            Read
+        {:else if read}
+            Page {read.page + 1} of {read.total}
+        {:else}
+            {details(chapter)}
+            {#if !chapter.readable && chapter.externalUrl}
+                <Icon name="lucide:external-link" size={16}/>
             {/if}
-            <span class="block truncate text-sm text-on-surface-variant">{chapter.groups.join(', ') || "No group"}</span>
-        </span>
-        <span class="flex shrink-0 items-center gap-1.5 text-sm text-on-surface-variant tabular-nums">
-            {#if finished}
-                <Icon class="text-success" name="lucide:check" size={16}/>
-                Read
-            {:else if read}
-                Page {read.page + 1} of {read.total}
-            {:else}
-                {details(chapter)}
-            {/if}
-        </span>
-    </button>
+        {/if}
+    </span>
 {/snippet}
 
 {#if missingStart}

@@ -179,8 +179,14 @@
 {#snippet otherVersions(versions: ChapterSummary[])}
     <div class="mt-4 flex flex-wrap justify-center gap-2">
         {#each versions as version (version.id)}
-            <Button onclick={() => openChapter(version.id)} variant="soft" color="secondary"
-                    disabled={!version.readable}>{version.groups.join(', ') || "No group"}</Button>
+            {const groups = $derived(version.groups.join(', ') || "No group")}
+            {#if !version.readable && version.externalUrl}
+                <Button color="secondary" href={version.externalUrl} title="Opens in your browser"
+                        trailingIcon="lucide:external-link" variant="soft">{groups}</Button>
+            {:else}
+                <Button onclick={() => openChapter(version.id)} variant="soft" color="secondary"
+                        disabled={!version.readable}>{groups}</Button>
+            {/if}
         {/each}
     </div>
 {/snippet}

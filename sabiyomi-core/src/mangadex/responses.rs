@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Deserializer, Serialize};
+use url::Url;
 
 use crate::manga::{ChapterSummary, MangaSummary, SearchResults};
 
@@ -106,11 +107,20 @@ impl ChapterAttributes {
     pub fn is_readable(&self) -> bool {
         self.external_url.is_none() && !self.is_unavailable
     }
+
+    /// Where to read it instead, if it's still up on another site. Anyone can
+    /// upload to MangaDex, so only real web links count.
+    pub fn outside_link(&self) -> Option<&str> {
+        let link = self.external_url.as_deref()?;
+        let url = Url::parse(link).ok()?;
+        (!self.is_unavailable && matches!(url.scheme(), "http" | "https")).then_some(link)
+    }
 }
 
 impl FeedChapter {
     pub fn into_summary(self) -> ChapterSummary {
         let readable = self.attributes.is_readable();
+        let external_url = self.attributes.outside_link().map(String::from);
         let groups = self.group_names();
         ChapterSummary {
             id: self.id,
@@ -118,7 +128,7 @@ impl FeedChapter {
             volume: self.attributes.volume,
             chapter_number: self.attributes.chapter,
             page_count: self.attributes.pages,
-            external_url: self.attributes.external_url,
+            external_url,
             language: self.attributes.translated_language,
             groups,
             readable,
@@ -347,6 +357,18 @@ mod tests {
     fn unavailable_chapter_is_not_readable() {
         assert!(!chapter(None, true).is_readable());
         assert!(!chapter(Some("https://example.com"), true).is_readable());
+    }
+
+    #[test]
+    fn links_to_other_sites_only_if_they_work() {
+        let link = "https://example.com/chapter/1";
+
+        assert_eq!(chapter(Some(link), false).outside_link(), Some(link));
+        assert_eq!(chapter(Some(link), true).outside_link(), None);
+        assert_eq!(chapter(None, false).outside_link(), None);
+        for bad in ["javascript:alert(1)", "file:///C:/", "not a link", ""] {
+            assert_eq!(chapter(Some(bad), false).outside_link(), None, "{bad}");
+        }
     }
 
     #[test]

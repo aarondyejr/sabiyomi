@@ -43,7 +43,7 @@ export function groupChapters(
         const read = progress[chapter.id];
         return [
             read ? (isFinished(read) ? 1 : 2) : 0,
-            chapter.readable ? 1 : 0,
+            chapter.readable ? 2 : chapter.externalUrl ? 1 : 0,
             chapter.groups.some((group) => favoriteGroups.includes(group)) ? 1 : 0,
             Math.max(0, ...chapter.groups.map((group) => chapterCounts.get(group) ?? 0)),
         ];
