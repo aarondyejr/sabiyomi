@@ -17,6 +17,12 @@ jobs:
       matrix:
         os: [ ubuntu-24.04, windows-latest ]
     runs-on: ${{ matrix.os }}
+    # Azure only trusts this workflow when it runs in this environment.
+    environment: release
+    permissions:
+      contents: read
+      # To sign in to Azure without storing a password.
+      id-token: write
     defaults:
       run:
         shell: bash
@@ -52,8 +58,42 @@ jobs:
           rustup default stable
       - uses: Swatinem/rust-cache@v2
 
-      - name: Build the installers
-        run: npx tauri build -- --locked
+      - name: Build the app
+        run: npx tauri build --no-bundle -- --locked
+
+      - name: Make the installers
+        if: runner.os == 'Linux'
+        run: npx tauri bundle
+
+      # After the build, because the sign-in only lasts a few minutes.
+      - name: Sign in to Azure
+        if: runner.os == 'Windows'
+        uses: azure/login@v3
+        with:
+          client-id: 3f873333-246f-4f45-b097-78ff24c126f6
+          tenant-id: 55902e3a-e906-4d13-acdc-53e5c3de4c46
+          allow-no-subscriptions: true
+
+      - name: Make the installer and sign everything
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./scripts/sign.ps1 -Setup
+          npx tauri bundle --config scripts/sign.conf.json
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Check the signatures
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = Get-Item target/release/bundle/nsis/*.exe
+          7z x $installer.FullName -ounpacked -y | Out-Null
+          foreach ($file in @($installer) + @(Get-ChildItem unpacked -Recurse -Filter sabiyomi.exe)) {
+            $signature = Get-AuthenticodeSignature $file.FullName
+            "$($file.Name): $($signature.Status), $($signature.SignerCertificate.Subject)"
+            if ($signature.Status -ne "Valid" -or -not $signature.TimeStamperCertificate) { exit 1 }
+          }
+          if (-not (Get-ChildItem unpacked -Recurse -Filter sabiyomi.exe)) { throw "The app isn't in the installer." }
 
       - uses: actions/upload-artifact@v7
         with:
@@ -95,7 +135,7 @@ jobs:
           | Ubuntu, Debian or Mint | ends in `.deb` |
           | Other Linux | ends in `.AppImage` |
 
-          Windows will probably say "Windows protected your PC", because Sabiyomi isn't signed. Click **More info**, then **Run anyway**.
+          Windows may say "Windows protected your PC", because Sabiyomi is still new to it. Click **More info**, check that the publisher is **Aaron Dye Jr**, then click **Run anyway**.
           EOF
 
           gh release create "$GITHUB_REF_NAME" files/* --draft --verify-tag \

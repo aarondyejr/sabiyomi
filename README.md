@@ -38,8 +38,8 @@ Get the newest version from the [Releases page](https://github.com/aarondyejr/sa
 | Ubuntu, Debian or Mint | ends in `.deb`         |
 | Other Linux            | ends in `.AppImage`    |
 
-**On Windows**, you'll probably see "Windows protected your PC", because Sabiyomi isn't signed. Click **More info**,
-then **Run anyway**. If you'd rather not, you can build it yourself below.
+**On Windows**, you may see "Windows protected your PC", because Sabiyomi is still new to it. Click **More info**, check
+that the publisher is **Aaron Dye Jr**, then click **Run anyway**. If you'd rather not, you can build it yourself below.
 
 **On Linux**, you need a system from 2024 or later, such as Ubuntu 24.04. The AppImage has to be made executable first:
 
